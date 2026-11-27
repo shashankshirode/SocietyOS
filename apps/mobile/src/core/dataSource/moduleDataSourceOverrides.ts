@@ -24,5 +24,6 @@ export const moduleDataSourceOverrides: Partial<Record<AppModuleKey, ModuleDataS
   residentSmartAssistance: 'inherit',
   residentContextualInsights: 'inherit',
   residentNotifications: 'inherit',
+  residentOnboarding: 'inherit',
   chat: 'inherit',
 };

@@ -31,6 +31,7 @@ export type AppModuleKey =
   | 'residentContextualInsights'
   | 'residentNotifications'
   | 'residentDomesticHelp'
+  | 'residentOnboarding'
   | 'chat'
   | 'guard'
   | 'admin'

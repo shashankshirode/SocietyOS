@@ -1,0 +1,25 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/societyos
+    username: societyos
+    password: societyos
+  jpa:
+    show-sql: false
+  flyway:
+    enabled: true
+
+societyos:
+  security:
+    dev-auth-enabled: true
+
+logging:
+  level:
+    com.societyos: DEBUG
+    org.flywaydb: INFO
+
+cors:
+  allowed-origins:
+    - "http://localhost:8081"
+    - "http://localhost:19000"
+    - "http://localhost:19006"
+    - "exp://localhost:8081"

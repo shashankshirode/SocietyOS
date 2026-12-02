@@ -60,7 +60,8 @@ public class SocietyAdminRepository {
         """;
 
     private static final String SQL_LIST_RESIDENTS = """
-        SELECT m.id, m.role, m.status, m.created_at, COALESCE(p.full_name, u.phone_e164) AS name,
+        SELECT m.id, m.user_id, m.unit_id, m.role, m.status, m.is_household_admin, m.created_at,
+               COALESCE(p.full_name, u.phone_e164) AS name,
                u.phone_e164, u.email, un.unit_number, un.wing, un.occupancy_status, un.kyc_status, un.document_status
         FROM society_membership m
         JOIN user_account u ON u.id = m.user_id
@@ -68,6 +69,46 @@ public class SocietyAdminRepository {
         LEFT JOIN unit un ON un.id = m.unit_id
         WHERE m.society_id = :sid
         ORDER BY un.wing, un.unit_number, p.full_name
+        """;
+
+    private static final String SQL_GET_RESIDENT_DETAIL = """
+        SELECT m.id, m.user_id, m.unit_id, m.role, m.status, m.is_household_admin, m.created_at,
+               COALESCE(p.full_name, u.phone_e164) AS name,
+               u.phone_e164, u.email, un.unit_number, un.wing, un.occupancy_status, un.kyc_status, un.document_status
+        FROM society_membership m
+        JOIN user_account u ON u.id = m.user_id
+        LEFT JOIN person p ON p.id = u.person_id
+        LEFT JOIN unit un ON un.id = m.unit_id
+        WHERE m.society_id = :sid AND (m.id = :targetId OR m.user_id = :targetId)
+        ORDER BY m.created_at DESC
+        LIMIT 1
+        """;
+
+    private static final String SQL_FIND_EXISTING_MEMBERSHIP = """
+        SELECT id FROM society_membership
+        WHERE user_id = :uid AND society_id = :sid AND unit_id IS NOT DISTINCT FROM :unitId AND role = :role
+        """;
+
+    private static final String SQL_INSERT_MEMBERSHIP = """
+        INSERT INTO society_membership (id, user_id, person_id, society_id, unit_id, role, is_household_admin, status, verified_at)
+        VALUES (:id, :uid, (SELECT person_id FROM user_account WHERE id = :uid), :sid, :unitId, :role, :householdAdmin, :status, now())
+        """;
+
+    private static final String SQL_UPDATE_MEMBERSHIP = """
+        UPDATE society_membership
+        SET status = :status,
+            is_household_admin = :householdAdmin,
+            verified_at = now()
+        WHERE id = :id
+        """;
+
+    private static final String SQL_UPDATE_UNIT_OCCUPANT = """
+        UPDATE unit
+        SET occupancy_status = CASE WHEN :role = 'RESIDENT_TENANT' THEN 'TENANT_OCCUPIED' ELSE 'OWNER_OCCUPIED' END,
+            owner_name = CASE WHEN :role = 'RESIDENT_OWNER' THEN :fullName ELSE owner_name END,
+            tenant_name = CASE WHEN :role = 'RESIDENT_TENANT' THEN :fullName ELSE tenant_name END,
+            updated_at = now()
+        WHERE id = :unitId AND society_id = :sid
         """;
 
     private static final String SQL_LIST_APPROVALS =
@@ -182,6 +223,67 @@ public class SocietyAdminRepository {
             .stream().map(this::mapResidentRow).toList();
     }
 
+    public Map<String, Object> findResidentDetail(UUID societyId, UUID targetId) {
+        var row = db.queryOneOrThrow(
+            SQL_GET_RESIDENT_DETAIL,
+            Map.of(ApiConstants.PARAM_SID, societyId, "targetId", targetId),
+            "RESIDENT_NOT_FOUND",
+            "Resident member not found in society"
+        );
+        return mapResidentRow(row);
+    }
+
+    public UUID upsertMemberMembership(
+            UUID societyId,
+            UUID userId,
+            UUID unitId,
+            String role,
+            boolean householdAdmin,
+            String status,
+            String fullName) {
+        Map<String, Object> findParams = new java.util.HashMap<>();
+        findParams.put("uid", userId);
+        findParams.put(ApiConstants.PARAM_SID, societyId);
+        findParams.put("unitId", unitId);
+        findParams.put(ApiConstants.KEY_ROLE, role);
+        var existing = db.queryList(SQL_FIND_EXISTING_MEMBERSHIP, findParams, UUID.class);
+        UUID membershipId;
+        if (existing.isEmpty()) {
+            membershipId = UUID.randomUUID();
+            db.update(
+                SQL_INSERT_MEMBERSHIP,
+                DbSupport.params()
+                    .addValue(ApiConstants.KEY_ID, membershipId)
+                    .addValue("uid", userId)
+                    .addValue(ApiConstants.PARAM_SID, societyId)
+                    .addValue("unitId", unitId)
+                    .addValue(ApiConstants.KEY_ROLE, role)
+                    .addValue("householdAdmin", householdAdmin)
+                    .addValue(ApiConstants.KEY_STATUS, status)
+            );
+        } else {
+            membershipId = existing.getFirst();
+            db.update(
+                SQL_UPDATE_MEMBERSHIP,
+                DbSupport.params()
+                    .addValue(ApiConstants.KEY_ID, membershipId)
+                    .addValue("householdAdmin", householdAdmin)
+                    .addValue(ApiConstants.KEY_STATUS, status)
+            );
+        }
+        if (unitId != null && ("RESIDENT_OWNER".equals(role) || "RESIDENT_TENANT".equals(role))) {
+            db.update(
+                SQL_UPDATE_UNIT_OCCUPANT,
+                DbSupport.params()
+                    .addValue(ApiConstants.KEY_ROLE, role)
+                    .addValue("fullName", fullName)
+                    .addValue("unitId", unitId)
+                    .addValue(ApiConstants.PARAM_SID, societyId)
+            );
+        }
+        return membershipId;
+    }
+
     public List<Map<String, Object>> listApprovals(UUID societyId) {
         return db.queryList(SQL_LIST_APPROVALS, Map.of(ApiConstants.PARAM_SID, societyId))
             .stream().map(this::mapApprovalRow).toList();
@@ -283,6 +385,8 @@ public class SocietyAdminRepository {
     private Map<String, Object> mapResidentRow(Map<String, Object> r) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put(ApiConstants.KEY_ID, DbSupport.str(r.get(ApiConstants.KEY_ID)));
+        m.put(ApiConstants.KEY_USER_ID, DbSupport.str(r.get(ApiConstants.COL_USER_ID)));
+        m.put(ApiConstants.KEY_UNIT_ID, DbSupport.str(r.get(ApiConstants.COL_UNIT_ID)));
         m.put(ApiConstants.KEY_NAME, DbSupport.str(r.get(ApiConstants.KEY_NAME)));
         m.put(ApiConstants.KEY_ROLE, DbSupport.str(r.get(ApiConstants.KEY_ROLE)));
         m.put(KEY_UNIT_NUMBER, DbSupport.strOrDefault(r.get(KEY_UNIT_NUMBER), "COMMON"));
@@ -291,6 +395,7 @@ public class SocietyAdminRepository {
         m.put(KEY_KYC_STATUS, DbSupport.strOrDefault(r.get(KEY_KYC_STATUS), "VERIFIED"));
         m.put(KEY_DOCUMENT_STATUS, DbSupport.strOrDefault(r.get(KEY_DOCUMENT_STATUS), "COMPLETE"));
         m.put("access_status", DbSupport.str(r.get(ApiConstants.KEY_STATUS)));
+        m.put("isHouseholdAdmin", Boolean.TRUE.equals(r.get("is_household_admin")));
         m.put("mobile_masked", DbSupport.maskPhone(DbSupport.str(r.get("phone_e164"))));
         m.put("email_masked", DbSupport.maskEmail(DbSupport.str(r.get("email"))));
         m.put("registered_at", DbSupport.iso(r.get(ApiConstants.COL_CREATED_AT)));

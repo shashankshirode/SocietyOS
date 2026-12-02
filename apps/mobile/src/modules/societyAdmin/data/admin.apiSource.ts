@@ -21,6 +21,34 @@ export const adminApiSource = {
         const dtos = await apiClient.get<AdminResidentDTO[]>(apiEndpoints.adminOffice.residents, { ...includeWhenPresent("query", filters) });
         return dtos.map(adminMappers.toResident);
     },
+    createResident: async (payload: {
+        fullName: string;
+        mobileNumber: string;
+        email?: string;
+        role: string;
+        unitNumber?: string;
+    }): Promise<JsonObject> => {
+        return apiClient.post<JsonObject>(apiEndpoints.adminOffice.createResident, payload);
+    },
+    uploadResidentDocument: async (residentId: string, payload: {
+        title: string;
+        category: string;
+        fileName: string;
+        mimeType?: string;
+        contentBase64?: string;
+        verifySynchronously?: boolean;
+    }): Promise<JsonObject> => {
+        return apiClient.post<JsonObject>(apiEndpoints.adminOffice.residentDocuments(residentId), payload);
+    },
+    getDocumentVerificationQueue: async (status?: string): Promise<ReadonlyArray<JsonObject>> => {
+        return apiClient.get<ReadonlyArray<JsonObject>>(
+            apiEndpoints.adminOffice.documentVerificationQueue,
+            { ...includeWhenPresent("query", status ? { status } : undefined) }
+        );
+    },
+    verifyDocumentNow: async (documentId: string): Promise<JsonObject> => {
+        return apiClient.post<JsonObject>(apiEndpoints.documents.verify(documentId), {});
+    },
     getApprovals: async (filters?: Record<string, string>): Promise<AdminApproval[]> => {
         const dtos = await apiClient.get<AdminApprovalDTO[]>(apiEndpoints.adminOffice.approvals, { ...includeWhenPresent("query", filters) });
         return dtos.map(adminMappers.toApproval);

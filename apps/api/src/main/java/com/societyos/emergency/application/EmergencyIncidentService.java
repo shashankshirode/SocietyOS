@@ -9,8 +9,10 @@ import com.societyos.shared.api.DbSupport;
 import com.societyos.shared.audit.AuditService;
 import com.societyos.shared.domain.AuditEnums.AuditAction;
 import com.societyos.shared.domain.AuditEnums.AuditResourceType;
+import com.societyos.shared.domain.FeatureCatalog;
 import com.societyos.shared.domain.NotificationEnums.NotificationCategory;
 import com.societyos.shared.domain.NotificationEnums.NotificationPriority;
+import com.societyos.shared.featureflags.FeatureFlagService;
 import com.societyos.shared.notifications.NotificationService;
 import com.societyos.shared.security.ActorPrincipal;
 import com.societyos.shared.security.TenantContext;
@@ -59,18 +61,22 @@ public class EmergencyIncidentService {
     private final EmergencyIncidentRepository repository;
     private final AuditService auditService;
     private final NotificationService notificationService;
+    private final FeatureFlagService featureFlagService;
 
     public EmergencyIncidentService(
             EmergencyIncidentRepository repository,
             AuditService auditService,
-            NotificationService notificationService) {
+            NotificationService notificationService,
+            FeatureFlagService featureFlagService) {
         this.repository = repository;
         this.auditService = auditService;
         this.notificationService = notificationService;
+        this.featureFlagService = featureFlagService;
     }
 
     public List<Map<String, Object>> listIncidents() {
         UUID societyId = TenantContext.requireSocietyId();
+        featureFlagService.requireEnabled(societyId, FeatureCatalog.EMERGENCY_SOS.flagKey());
         return repository.findAllIncidents(societyId).stream()
             .map(repository::mapIncidentSummary)
             .toList();
@@ -80,6 +86,7 @@ public class EmergencyIncidentService {
     public Map<String, Object> triggerEmergency(Map<String, Object> body) {
         ActorPrincipal actor = TenantContext.requireActor();
         UUID societyId = TenantContext.requireSocietyId();
+        featureFlagService.requireEnabled(societyId, FeatureCatalog.EMERGENCY_SOS.flagKey());
         Map<String, Object> payload = DbSupport.safeBody(body);
         UUID id = UUID.randomUUID();
         String type = DbSupport.strOrDefault(

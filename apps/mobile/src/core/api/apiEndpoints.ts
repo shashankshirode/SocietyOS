@@ -153,6 +153,8 @@ export const apiEndpoints = {
     list: "/documents",
     create: "/documents",
     detail: (documentId: string) => `/documents/${documentId}`,
+    verify: (documentId: string) => `/documents/${documentId}/verify`,
+    download: (documentId: string) => `/documents/${documentId}/download`,
     update: (documentId: string) => `/documents/${documentId}`,
     delete: (documentId: string) => `/documents/${documentId}`,
     downloadUrl: (documentId: string) =>
@@ -647,7 +649,11 @@ export const apiEndpoints = {
       `/admin/units/${unitId}/occupancy-summary`,
     unitAuditLogs: (unitId: string) => `/admin/units/${unitId}/audit-logs`,
     residents: "/admin/residents",
+    createResident: "/admin/residents",
     residentDetail: (residentId: string) => `/admin/residents/${residentId}`,
+    residentDocuments: (residentId: string) =>
+      `/admin/residents/${residentId}/documents`,
+    documentVerificationQueue: "/admin/documents/verification",
     updateResident: (residentId: string) => `/admin/residents/${residentId}`,
     requestResidentDocuments: (residentId: string) =>
       `/admin/residents/${residentId}/request-documents`,
@@ -1148,20 +1154,18 @@ export const apiEndpoints = {
       `/platform/societies/${societyId}/suspend-placeholder`,
     societyAdmins: (societyId: string) =>
       `/platform/societies/${societyId}/admins`,
-    inviteAdminPlaceholder: (societyId: string) =>
-      `/platform/societies/${societyId}/admins/invite-placeholder`,
-    disableAdminPlaceholder: (societyId: string, adminUserId: string) =>
-      `/platform/societies/${societyId}/admins/${adminUserId}/disable-placeholder`,
-    onboardingDrafts: "/platform/onboarding/drafts",
-    createOnboardingDraft: "/platform/onboarding/drafts",
+    inviteAdmin: (societyId: string) =>
+      `/platform/societies/${societyId}/admins`,
+    updateAdminStatus: (societyId: string, adminUserId: string) =>
+      `/platform/societies/${societyId}/admins/${adminUserId}/status`,
+    onboardingDrafts: "/platform/onboarding-drafts",
+    createOnboardingDraft: "/platform/onboarding-drafts",
     onboardingDraftDetail: (draftId: string) =>
-      `/platform/onboarding/drafts/${draftId}`,
-    updateOnboardingDraft: (draftId: string) =>
-      `/platform/onboarding/drafts/${draftId}`,
-    reviewOnboardingDraft: (draftId: string) =>
-      `/platform/onboarding/drafts/${draftId}/review`,
-    activateOnboardingPlaceholder: (draftId: string) =>
-      `/platform/onboarding/drafts/${draftId}/activate-placeholder`,
+      `/platform/onboarding-drafts/${draftId}`,
+    activateOnboardingDraft: (draftId: string) =>
+      `/platform/onboarding-drafts/${draftId}/activate`,
+    rejectOnboardingDraft: (draftId: string) =>
+      `/platform/onboarding-drafts/${draftId}/reject`,
     hierarchyTemplates: "/platform/hierarchy-templates",
     hierarchyTemplateDetail: (templateId: string) =>
       `/platform/hierarchy-templates/${templateId}`,

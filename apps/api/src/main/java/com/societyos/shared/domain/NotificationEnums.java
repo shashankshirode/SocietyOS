@@ -15,7 +15,8 @@ public final class NotificationEnums {
         EMERGENCY,
         VISITOR,
         BILLING,
-        GOVERNANCE
+        GOVERNANCE,
+        DOCUMENT
     }
 
     public enum NotificationPriority {

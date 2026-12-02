@@ -15,6 +15,12 @@ import {
 export interface ResidentQuickActionsProps {
   canManageBills: boolean;
   hasUnpaidBill: boolean;
+  lockedModules?: {
+    visitorManagement?: boolean;
+    maintenanceBilling?: boolean;
+    complaints?: boolean;
+    facilityBooking?: boolean;
+  };
   onInviteGuest: () => void;
   onPayOrBilling: () => void;
   onRaiseRequest: () => void;
@@ -81,6 +87,7 @@ const actionItems = {
 export const ResidentQuickActions = memo(function ResidentQuickActions({
   canManageBills,
   hasUnpaidBill,
+  lockedModules = {},
   onInviteGuest,
   onPayOrBilling,
   onRaiseRequest,
@@ -94,43 +101,60 @@ export const ResidentQuickActions = memo(function ResidentQuickActions({
   }
   actions.push(actionItems.raiseIssue, actionItems.bookFacility);
 
+  const isActionLocked = (actionId: string): boolean => {
+    if (actionId === 'invite-guest') return Boolean(lockedModules.visitorManagement);
+    if (actionId === 'billing') return Boolean(lockedModules.maintenanceBilling);
+    if (actionId === 'raise-issue') return Boolean(lockedModules.complaints);
+    if (actionId === 'book-facility') return Boolean(lockedModules.facilityBooking);
+    return false;
+  };
+
   return (
     <View style={styles.root}>
       <View style={createRailStyle(semantic.surface.raised, semantic.border.default)}>
         {actions.map((action) => {
           const isBilling = action.id === 'billing';
           const isUnpaid = isBilling && hasUnpaidBill;
+          const locked = isActionLocked(action.id);
 
           return (
             <Pressable
               key={action.id}
-              style={createActionItemStyle()}
+              style={[createActionItemStyle(), locked ? { opacity: 0.55 } : undefined]}
               accessibilityRole="button"
-              accessibilityLabel={isBilling && isUnpaid ? action.unpaidAccessibilityLabel! : action.accessibilityLabel}
-              onPress={() => action.onPress({ canManageBills, hasUnpaidBill, onInviteGuest, onPayOrBilling, onRaiseRequest, onBookFacility })}
+              accessibilityLabel={
+                locked
+                  ? `${action.label}: Locked on current society plan`
+                  : isBilling && isUnpaid
+                  ? action.unpaidAccessibilityLabel!
+                  : action.accessibilityLabel
+              }
+              onPress={() => action.onPress({ canManageBills, hasUnpaidBill, lockedModules, onInviteGuest, onPayOrBilling, onRaiseRequest, onBookFacility })}
             >
               <View style={[
                 styles.iconBox,
                 createIconBoxStyle(
-                  isBilling && isUnpaid
+                  isBilling && isUnpaid && !locked
                     ? semantic.status[action.unpaidIconBg! as keyof typeof semantic.status]
                     : semantic.status[action.iconBg as keyof typeof semantic.status]
                 ),
               ]}>
                 <Ionicons
-                  name={action.iconName as keyof typeof Ionicons.glyphMap}
+                  name={locked ? 'lock-closed-outline' : (action.iconName as keyof typeof Ionicons.glyphMap)}
                   size={22}
                   color={
-                    isBilling && isUnpaid
+                    locked
+                      ? semantic.text.secondary
+                      : isBilling && isUnpaid
                       ? semantic.status[action.unpaidIconColor! as keyof typeof semantic.status]
                       : semantic.status[action.iconColor as keyof typeof semantic.status] ||
                         semantic.accent[action.iconColor as keyof typeof semantic.accent]
                   }
                 />
-                {isBilling && isUnpaid ? <View style={createBadgeDotStyle(semantic.status.danger)} /> : null}
+                {isBilling && isUnpaid && !locked ? <View style={createBadgeDotStyle(semantic.status.danger)} /> : null}
               </View>
               <SafeText style={[styles.actionLabel, createActionLabelStyle(semantic.text.primary)]} numberOfLines={2}>
-                {isBilling && isUnpaid ? action.unpaidLabel! : action.label}
+                {locked ? `${action.label}` : isBilling && isUnpaid ? action.unpaidLabel! : action.label}
               </SafeText>
             </Pressable>
           );

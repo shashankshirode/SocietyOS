@@ -3,6 +3,7 @@ import { Colors } from "../../../../shared/constants/colors";
 import { Layout } from "../../../../shared/constants/layout";
 import { Spacing } from "../../../../shared/constants/spacing";
 import { Typography } from "../../../../shared/constants/typography";
+
 export const styles = StyleSheet.create({
     safeArea: {
         flex: 1,
@@ -13,6 +14,10 @@ export const styles = StyleSheet.create({
         paddingTop: Spacing.sm,
         gap: Spacing.md,
         marginBottom: Spacing.sm,
+    },
+    actionToolbar: {
+        flexDirection: 'row',
+        gap: Spacing.sm,
     },
     list: {
         paddingHorizontal: Layout.screenHorizontalPadding,
@@ -58,12 +63,53 @@ export const styles = StyleSheet.create({
         color: Colors.textPrimary,
     },
     smallBadge: {
-        paddingHorizontal: Spacing.xs,
-        paddingVertical: 1,
+        alignSelf: 'flex-end',
+    },
+    cardFooterBtn: {
+        marginTop: Spacing.md,
+    },
+    verificationSection: {
+        marginTop: Spacing.sm,
+        marginBottom: Spacing.sm,
+        gap: Spacing.xs,
+    },
+    sectionTitle: {
+        ...Typography.sectionTitle,
+        fontSize: 14,
+        color: Colors.textSecondary,
+        marginBottom: Spacing.xs,
     },
     centered: {
         flex: 1,
-        alignItems: 'center',
         justifyContent: 'center',
+        alignItems: 'center',
+    },
+    modalOverlay: {
+        flex: 1,
+        backgroundColor: 'rgba(15, 23, 42, 0.55)',
+        justifyContent: 'center',
+        padding: Layout.screenHorizontalPadding,
+    },
+    modalCard: {
+        backgroundColor: Colors.surface,
+        borderRadius: Layout.borderRadius.lg,
+        padding: Spacing.lg,
+        maxHeight: '88%',
+    },
+    modalTitle: {
+        ...Typography.sectionTitle,
+        fontSize: 18,
+        color: Colors.textPrimary,
+        marginBottom: Spacing.xs,
+    },
+    modalSubtitle: {
+        ...Typography.bodySmall,
+        color: Colors.textSecondary,
+        marginBottom: Spacing.md,
+    },
+    modalActions: {
+        flexDirection: 'row',
+        gap: Spacing.sm,
+        marginTop: Spacing.md,
     },
 });

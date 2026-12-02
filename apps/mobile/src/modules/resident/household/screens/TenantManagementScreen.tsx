@@ -4,6 +4,8 @@ import type { HomeStackParamList } from "../../../../app/navigation/navigation.t
 import { AppButton } from "../../../../shared/components/AppButton";
 import { SafeText } from "../../../../shared/components/SafeText";
 import { TenantVerificationChecklist } from "../components/TenantVerificationChecklist";
+import { useDocuments } from "../../documents/data/useDocuments";
+import { StatusBadge } from "../../../../shared/components/StatusBadge";
 import { useTenantManagement } from "../hooks/useTenantManagement";
 import { HouseholdErrorScreen, HouseholdLoadingScreen, HouseholdScreenLayout, SectionCard, useHouseholdMessages } from "./HouseholdScreenLayout";
 import { styles } from "../styles/screens/TenantManagementScreen.styles";
@@ -12,6 +14,7 @@ type Props = NativeStackScreenProps<HomeStackParamList, 'TenantManagement'>;
 export function TenantManagementScreen({ navigation }: Props) {
     const localizedUiText = useGeneratedUiMessages().uiLiterals;
     const { summary, eligibility, isLoading, error, refetch, initiateTenantExit, completeTenantExit } = useTenantManagement();
+    const { data: unitDocuments = [] } = useDocuments();
     const { text } = useHouseholdMessages();
     if (isLoading || !summary || !eligibility) {
         return <HouseholdLoadingScreen titleKey="resident.navigation.tenantManagement.title" subtitleKey="resident.navigation.tenantManagement.subtitle"/>;
@@ -54,6 +57,18 @@ export function TenantManagementScreen({ navigation }: Props) {
         </View>)}
 
       <TenantVerificationChecklist eligibility={eligibility}/>
+
+      {unitDocuments.length > 0 && (<SectionCard>
+          <SafeText variant="bodyStrong" color="primary">Unit &amp; Tenant Document Verification Flags</SafeText>
+          {unitDocuments.slice(0, 4).map((doc) => {
+            const vStatus = doc.verificationStatus ?? doc.status;
+            const badgeType = vStatus === 'VERIFIED' ? 'success' : vStatus === 'REJECTED' ? 'danger' : 'warning';
+            return (<View key={doc.id} style={styles.viewGapMarginTop}>
+                <SafeText variant="caption" color="primary">{doc.title} ({doc.category})</SafeText>
+                <StatusBadge label={(doc.verificationFlag ?? vStatus).replaceAll('_', ' ')} type={badgeType}/>
+              </View>);
+          })}
+        </SectionCard>)}
       
       <AppButton title={text('resident.household.profile.actions.addTenant')} onPress={() => navigation.navigate('AddTenantStart')} disabled={!!currentTenant}/>
       {activeRequest ? (<AppButton title={text('resident.household.profile.actions.viewTenantRequestStatus')} variant="secondary" onPress={() => navigation.navigate('TenantOnboardingStatus', { requestId: activeRequest.id })}/>) : null}

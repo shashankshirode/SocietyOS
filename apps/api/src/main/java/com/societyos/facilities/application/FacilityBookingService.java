@@ -10,6 +10,8 @@ import com.societyos.shared.domain.AuditEnums.AuditAction;
 import com.societyos.shared.domain.AuditEnums.AuditResourceType;
 import com.societyos.shared.domain.CodeGenerator;
 import com.societyos.shared.domain.ErrorCode;
+import com.societyos.shared.domain.FeatureCatalog;
+import com.societyos.shared.featureflags.FeatureFlagService;
 import com.societyos.shared.infrastructure.TenantScopeSupport;
 import com.societyos.shared.security.ActorPrincipal;
 import com.societyos.shared.security.TenantContext;
@@ -46,18 +48,22 @@ public class FacilityBookingService {
     private final FacilityBookingRepository repository;
     private final TenantScopeSupport tenantScope;
     private final AuditService auditService;
+    private final FeatureFlagService featureFlagService;
 
     public FacilityBookingService(
             FacilityBookingRepository repository,
             TenantScopeSupport tenantScope,
-            AuditService auditService) {
+            AuditService auditService,
+            FeatureFlagService featureFlagService) {
         this.repository = repository;
         this.tenantScope = tenantScope;
         this.auditService = auditService;
+        this.featureFlagService = featureFlagService;
     }
 
     public List<Map<String, Object>> listFacilities(String societyId) {
         UUID sid = tenantScope.resolveAndAuthorizeSociety(societyId);
+        featureFlagService.requireEnabled(sid, FeatureCatalog.FACILITY_BOOKING.flagKey());
         return repository.findFacilities(sid).stream()
             .map(repository::mapFacility)
             .toList();
@@ -65,6 +71,7 @@ public class FacilityBookingService {
 
     public Map<String, Object> getFacilityDetail(String societyId, String facilityId) {
         UUID sid = tenantScope.resolveAndAuthorizeSociety(societyId);
+        featureFlagService.requireEnabled(sid, FeatureCatalog.FACILITY_BOOKING.flagKey());
         UUID facId = DbSupport.requireUuid(facilityId, KEY_FACILITY_ID);
         Map<String, Object> row = repository.findFacilityOrThrow(facId, sid);
         return repository.mapFacilityDetail(row, sid);
@@ -72,6 +79,7 @@ public class FacilityBookingService {
 
     public List<Map<String, Object>> getFacilityAvailability(String societyId, String facilityId) {
         UUID sid = tenantScope.resolveAndAuthorizeSociety(societyId);
+        featureFlagService.requireEnabled(sid, FeatureCatalog.FACILITY_BOOKING.flagKey());
         UUID facId = DbSupport.requireUuid(facilityId, KEY_FACILITY_ID);
         Map<String, Object> facility = repository.findFacilityOrThrow(facId, sid);
         LocalDate today = LocalDate.now();
@@ -171,6 +179,7 @@ public class FacilityBookingService {
     public Map<String, Object> bookFacility(String facilityId, Map<String, Object> body) {
         ActorPrincipal actor = TenantContext.requireActor();
         UUID sid = TenantContext.requireSocietyId();
+        featureFlagService.requireEnabled(sid, FeatureCatalog.FACILITY_BOOKING.flagKey());
         Map<String, Object> payload = DbSupport.safeBody(body);
         String rawFacilityId = facilityId != null && !facilityId.isBlank()
                 ? facilityId

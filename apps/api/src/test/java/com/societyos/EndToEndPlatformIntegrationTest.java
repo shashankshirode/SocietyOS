@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -419,5 +420,354 @@ class EndToEndPlatformIntegrationTest {
                 .header(HEADER_AUTH, BEARER_PREFIX + adminJwt))
             .andExpect(status().isOk())
             .andExpect(jsonPath(JSON_DATA_NODE).isArray());
+    }
+
+    @Test
+    void multiSocietyOnboarding_gokhaleParkAndRohanAnanta_isolateAdminsUnitsAndPackages() throws Exception {
+        String superJwt = tokenFor(SUPER_ADMIN_ID, "SUPER_ADMIN", null);
+
+        // 1. Public self-registration for Gokhale Park (Nashik) and Rohan Ananta (Pune)
+        var gokhaleDraftRes = mockMvc.perform(post("/api/v1/public/societies/register-request")
+                .contentType(APPLICATION_JSON)
+                .content("""
+                    {
+                      "societyName": "Gokhale Park",
+                      "societyType": "RESIDENTIAL_APARTMENT",
+                      "city": "Nashik",
+                      "state": "Maharashtra",
+                      "address": "Gangapur Road, Nashik",
+                      "numberOfTowersWings": 3,
+                      "approximateUnitCount": 140,
+                      "primaryContactName": "Amol Deshmukh",
+                      "primaryContactMobile": "9822001122",
+                      "primaryContactEmail": "amol@gokhalepark.in",
+                      "enabledModuleTemplate": "FULL_ENTERPRISE"
+                    }
+                    """))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath(JSON_DATA_STATUS).value("REVIEW"))
+            .andReturn();
+        String gokhaleDraftId = objectMapper.readTree(gokhaleDraftRes.getResponse().getContentAsString()).path("data").path("id").asText();
+
+        var rohanAnantaDraftRes = mockMvc.perform(post("/api/v1/public/societies/register-request")
+                .contentType(APPLICATION_JSON)
+                .content("""
+                    {
+                      "societyName": "Rohan Ananta",
+                      "societyType": "RESIDENTIAL_APARTMENT",
+                      "city": "Pune",
+                      "state": "Maharashtra",
+                      "address": "Tathawade, Pune",
+                      "numberOfTowersWings": 4,
+                      "approximateUnitCount": 260,
+                      "primaryContactName": "Kiran Joshi",
+                      "primaryContactMobile": "9822003344",
+                      "primaryContactEmail": "kiran@rohanananta.in",
+                      "enabledModuleTemplate": "STARTER"
+                    }
+                    """))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath(JSON_DATA_STATUS).value("REVIEW"))
+            .andReturn();
+        String rohanAnantaDraftId = objectMapper.readTree(rohanAnantaDraftRes.getResponse().getContentAsString()).path("data").path("id").asText();
+
+        // 2. Product Owner (SUPER_ADMIN) activates both drafts -> creates societies, SOCIETY_ADMINs, towers, GL & flags
+        var gokhaleActivated = mockMvc.perform(post("/api/v1/platform/onboarding-drafts/" + gokhaleDraftId + "/activate")
+                .header(HEADER_AUTH, BEARER_PREFIX + superJwt))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.activated").value(true))
+            .andExpect(jsonPath("$.data.adminRole").value(ROLE_SOCIETY_ADMIN))
+            .andExpect(jsonPath("$.data.towersCreated").value(3))
+            .andExpect(jsonPath("$.data.glAccountsSeeded").value(9))
+            .andReturn();
+        String gokhaleId = objectMapper.readTree(gokhaleActivated.getResponse().getContentAsString()).path("data").path("societyId").asText();
+
+        var rohanActivated = mockMvc.perform(post("/api/v1/platform/onboarding-drafts/" + rohanAnantaDraftId + "/activate")
+                .header(HEADER_AUTH, BEARER_PREFIX + superJwt))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.activated").value(true))
+            .andExpect(jsonPath("$.data.packageTemplate").value("STARTER"))
+            .andReturn();
+        String rohanAnantaId = objectMapper.readTree(rohanActivated.getResponse().getContentAsString()).path("data").path("societyId").asText();
+
+        // 3. Public directory discovers newly activated societies
+        mockMvc.perform(get("/api/v1/public/societies?query=Gokhale"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.items[0].name").value("Gokhale Park"))
+            .andExpect(jsonPath("$.data.items[0].city").value("Nashik"));
+
+        // 4. Gokhale Park's new admin logs in via OTP -> auto-routed to Gokhale Park SOCIETY_ADMIN context
+        var otpReq = mockMvc.perform(post("/api/v1/auth/otp/request")
+                .contentType(APPLICATION_JSON)
+                .content("{\"mobileNumber\":\"9822001122\"}"))
+            .andExpect(status().isOk())
+            .andReturn();
+        String challengeId = objectMapper.readTree(otpReq.getResponse().getContentAsString()).path("data").path("challengeId").asText();
+        db.update(
+            "UPDATE otp_challenge SET otp_hash = :hash WHERE id = :id::uuid",
+            Map.of("hash", DbSupport.sha256Hex("654321"), "id", challengeId)
+        );
+
+        var otpVerify = mockMvc.perform(post("/api/v1/auth/otp/verify")
+                .contentType(APPLICATION_JSON)
+                .content(nonNull(objectMapper.writeValueAsString(Map.of(
+                    "challengeId", challengeId,
+                    "mobileNumber", "9822001122",
+                    "otp", "654321"
+                )))))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.isNewUser").value(false))
+            .andExpect(jsonPath("$.data.session.societyId").value(gokhaleId))
+            .andExpect(jsonPath("$.data.session.societyName").value("Gokhale Park"))
+            .andExpect(jsonPath("$.data.session.role").value(ROLE_SOCIETY_ADMIN))
+            .andExpect(jsonPath("$.data.session.memberships[0].societyName").value("Gokhale Park"))
+            .andReturn();
+        String gokhaleAdminJwt = objectMapper.readTree(otpVerify.getResponse().getContentAsString())
+            .path("data").path("session").path("token").asText();
+
+        // 5. Gokhale Park admin manages their own society, but is blocked from Rohan Ananta
+        mockMvc.perform(put("/api/v1/societies/" + gokhaleId)
+                .header(HEADER_AUTH, BEARER_PREFIX + gokhaleAdminJwt)
+                .contentType(APPLICATION_JSON)
+                .content("{\"name\":\"Gokhale Park Co-op\",\"totalUnits\":145}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.name").value("Gokhale Park Co-op"));
+
+        mockMvc.perform(post("/api/v1/admin/units")
+                .header(HEADER_AUTH, BEARER_PREFIX + gokhaleAdminJwt)
+                .contentType(APPLICATION_JSON)
+                .content("{\"unitNumber\":\"GP-A101\",\"wing\":\"A\",\"floor\":1,\"unitType\":\"3BHK\"}"))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.data.unitNumber").value("GP-A101"));
+
+        mockMvc.perform(get("/api/v1/societies/" + rohanAnantaId)
+                .header(HEADER_AUTH, BEARER_PREFIX + gokhaleAdminJwt))
+            .andExpect(status().isForbidden());
+
+        // 5b. Rohan Ananta (STARTER) exposes Included vs Missing entitlements & blocks disabled modules
+        var rohanOtpReq = mockMvc.perform(post("/api/v1/auth/otp/request")
+                .contentType(APPLICATION_JSON)
+                .content("{\"mobileNumber\":\"9822003344\"}"))
+            .andExpect(status().isOk())
+            .andReturn();
+        String rohanChallengeId = objectMapper.readTree(rohanOtpReq.getResponse().getContentAsString())
+            .path("data").path("challengeId").asText();
+        db.update(
+            "UPDATE otp_challenge SET otp_hash = :hash WHERE id = :id::uuid",
+            Map.of("hash", DbSupport.sha256Hex("654321"), "id", rohanChallengeId)
+        );
+        var rohanOtpVerify = mockMvc.perform(post("/api/v1/auth/otp/verify")
+                .contentType(APPLICATION_JSON)
+                .content(nonNull(objectMapper.writeValueAsString(Map.of(
+                    "challengeId", rohanChallengeId,
+                    "mobileNumber", "9822003344",
+                    "otp", "654321"
+                )))))
+            .andExpect(status().isOk())
+            .andReturn();
+        String rohanAdminJwt = objectMapper.readTree(rohanOtpVerify.getResponse().getContentAsString())
+            .path("data").path("session").path("token").asText();
+
+        mockMvc.perform(get("/api/v1/features/my")
+                .header(HEADER_AUTH, BEARER_PREFIX + rohanAdminJwt))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.planCode").value("STARTER"))
+            .andExpect(jsonPath("$.data.flagsMap['resident.visitorPasses']").value(true))
+            .andExpect(jsonPath("$.data.flagsMap['resident.facilityBooking']").value(false))
+            .andExpect(jsonPath("$.data.flagsMap['facilityBooking']").value(false));
+
+        mockMvc.perform(get("/api/v1/facilities")
+                .header(HEADER_AUTH, BEARER_PREFIX + rohanAdminJwt))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.error.code").value("FEATURE_DISABLED"));
+
+        mockMvc.perform(put("/api/v1/admin/features")
+                .header(HEADER_AUTH, BEARER_PREFIX + rohanAdminJwt)
+                .contentType(APPLICATION_JSON)
+                .content("{\"flagKey\":\"resident.facilityBooking\",\"enabled\":true,\"category\":\"MODULE\"}"))
+            .andExpect(status().isForbidden());
+
+        // 6. Product Owner invites a Treasurer for Rohan Ananta and upgrades package template
+        mockMvc.perform(post("/api/v1/platform/societies/" + rohanAnantaId + "/admins")
+                .header(HEADER_AUTH, BEARER_PREFIX + superJwt)
+                .contentType(APPLICATION_JSON)
+                .content("{\"fullName\":\"Sneha Kulkarni\",\"mobileNumber\":\"9822005566\",\"email\":\"sneha@rohanananta.in\",\"role\":\"TREASURER\"}"))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.data.role").value("TREASURER"));
+
+        mockMvc.perform(put("/api/v1/platform/societies/" + rohanAnantaId + "/features")
+                .header(HEADER_AUTH, BEARER_PREFIX + superJwt)
+                .contentType(APPLICATION_JSON)
+                .content("{\"packageTemplate\":\"GROWTH\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.packageTemplate").value("GROWTH"));
+
+        // 7. After GROWTH upgrade, facilities unlock immediately while PRO emergency remains missing
+        mockMvc.perform(get("/api/v1/features/my")
+                .header(HEADER_AUTH, BEARER_PREFIX + rohanAdminJwt))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.planCode").value("GROWTH"))
+            .andExpect(jsonPath("$.data.flagsMap['resident.facilityBooking']").value(true))
+            .andExpect(jsonPath("$.data.flagsMap['facilityBooking']").value(true))
+            .andExpect(jsonPath("$.data.flagsMap['resident.emergency']").value(false));
+
+        mockMvc.perform(get("/api/v1/facilities")
+                .header(HEADER_AUTH, BEARER_PREFIX + rohanAdminJwt))
+            .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/emergency/incidents")
+                .header(HEADER_AUTH, BEARER_PREFIX + rohanAdminJwt))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.error.code").value("FEATURE_DISABLED"));
+    }
+
+    @Test
+    void societyAdminGeneratesUsers_uploadsEncryptedDocsOnBehalf_andReflectsBackgroundVerificationFlags() throws Exception {
+        String superJwt = tokenFor(SUPER_ADMIN_ID, "SUPER_ADMIN", null);
+
+        // 1. Create unit A-502 & generate Flat Owner + Tenant via Society Admin API
+        var unitRes = mockMvc.perform(post("/api/v1/admin/units")
+                .header(HEADER_AUTH, BEARER_PREFIX + superJwt)
+                .contentType(APPLICATION_JSON)
+                .content("{\"unitNumber\":\"A-502\",\"wing\":\"A\",\"floor\":5,\"unitType\":\"3BHK\"}"))
+            .andExpect(status().isCreated())
+            .andReturn();
+        String unitId = objectMapper.readTree(unitRes.getResponse().getContentAsString()).path("data").path("id").asText();
+
+        var ownerRes = mockMvc.perform(post("/api/v1/admin/residents")
+                .header(HEADER_AUTH, BEARER_PREFIX + superJwt)
+                .contentType(APPLICATION_JSON)
+                .content(nonNull(objectMapper.writeValueAsString(Map.of(
+                    "fullName", "Asha Deshmukh",
+                    "mobileNumber", "9823001100",
+                    "email", "asha@example.in",
+                    "role", "OWNER",
+                    "unitNumber", "A-502"
+                )))))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.data.role").value("RESIDENT_OWNER"))
+            .andExpect(jsonPath("$.data.loginReadyForOtp").value(true))
+            .andReturn();
+        String ownerPhone = objectMapper.readTree(ownerRes.getResponse().getContentAsString()).path("data").path("phone").asText();
+
+        var tenantRes = mockMvc.perform(post("/api/v1/admin/residents")
+                .header(HEADER_AUTH, BEARER_PREFIX + superJwt)
+                .contentType(APPLICATION_JSON)
+                .content(nonNull(objectMapper.writeValueAsString(Map.of(
+                    "fullName", "Vikram Kulkarni",
+                    "mobileNumber", "9823002200",
+                    "email", "vikram@example.in",
+                    "role", "TENANT",
+                    "unitNumber", "A-502"
+                )))))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.data.role").value("RESIDENT_TENANT"))
+            .andReturn();
+        String tenantMembershipId = objectMapper.readTree(tenantRes.getResponse().getContentAsString()).path("data").path("id").asText();
+        String tenantPhone = objectMapper.readTree(tenantRes.getResponse().getContentAsString()).path("data").path("phone").asText();
+
+        // Admin cannot escalate & create SUPER_ADMIN
+        mockMvc.perform(post("/api/v1/admin/residents")
+                .header(HEADER_AUTH, BEARER_PREFIX + superJwt)
+                .contentType(APPLICATION_JSON)
+                .content("{\"fullName\":\"Rogue\",\"mobileNumber\":\"9823009999\",\"role\":\"SUPER_ADMIN\"}"))
+            .andExpect(status().isForbidden());
+
+        // 2. Society Admin uploads a valid multi-layer encrypted PDF on behalf of Tenant
+        byte[] samplePdfBytes;
+        try (var pdfDoc = new org.apache.pdfbox.pdmodel.PDDocument();
+             var baos = new java.io.ByteArrayOutputStream()) {
+            pdfDoc.addPage(new org.apache.pdfbox.pdmodel.PDPage());
+            pdfDoc.save(baos);
+            samplePdfBytes = baos.toByteArray();
+        }
+        String pdfBase64 = java.util.Base64.getEncoder().encodeToString(samplePdfBytes);
+
+        var uploadRes = mockMvc.perform(post("/api/v1/admin/residents/" + tenantMembershipId + "/documents")
+                .header(HEADER_AUTH, BEARER_PREFIX + superJwt)
+                .contentType(APPLICATION_JSON)
+                .content(nonNull(objectMapper.writeValueAsString(Map.of(
+                    "title", "Registered Lease Agreement A-502",
+                    "category", "RENT_AGREEMENT",
+                    "fileName", "lease_a502.pdf",
+                    "mimeType", "application/pdf",
+                    "unitId", unitId,
+                    "contentBase64", pdfBase64,
+                    "verifySynchronously", true
+                )))))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.data.uploadedOnBehalf").value(true))
+            .andExpect(jsonPath("$.data.isEncrypted").value(true))
+            .andExpect(jsonPath("$.data.verificationStatus").value("VERIFIED"))
+            .andExpect(jsonPath("$.data.verificationFlag").value("VERIFIED_AUTHENTIC"))
+            .andReturn();
+        String docId = objectMapper.readTree(uploadRes.getResponse().getContentAsString()).path("data").path("id").asText();
+
+        // 3. Download endpoint decrypts multi-layer envelope cleanly back to exact PDF bytes
+        var downloadResult = mockMvc.perform(get("/api/v1/documents/" + docId + "/download")
+                .header(HEADER_AUTH, BEARER_PREFIX + superJwt))
+            .andExpect(status().isOk())
+            .andReturn();
+        org.junit.jupiter.api.Assertions.assertArrayEquals(samplePdfBytes, downloadResult.getResponse().getContentAsByteArray());
+
+        // 4. Flat Owner & Tenant Resident BOTH see verified status flag & notifications, plus Society Admin queue
+        String ownerJwt = loginViaOtp(ownerPhone);
+        mockMvc.perform(get("/api/v1/documents/" + docId)
+                .header(HEADER_AUTH, BEARER_PREFIX + ownerJwt))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.verificationStatus").value("VERIFIED"))
+            .andExpect(jsonPath("$.data.verificationFlag").value("VERIFIED_AUTHENTIC"));
+
+        String tenantJwt = loginViaOtp(tenantPhone);
+        mockMvc.perform(get("/api/v1/documents/" + docId)
+                .header(HEADER_AUTH, BEARER_PREFIX + tenantJwt))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.verificationStatus").value("VERIFIED"))
+            .andExpect(jsonPath("$.data.verificationFlag").value("VERIFIED_AUTHENTIC"));
+
+        mockMvc.perform(get("/api/v1/admin/documents/verification?status=VERIFIED")
+                .header(HEADER_AUTH, BEARER_PREFIX + superJwt))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data[?(@.id=='" + docId + "')].verificationFlag").exists());
+
+        // 5. Suspicious script/spoofed payload uploaded by tenant is REJECTED with SECURITY_RISK_BLOCKED flag
+        String unsafeB64 = java.util.Base64.getEncoder().encodeToString("<script>alert('xss')</script>".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        mockMvc.perform(post("/api/v1/resident/household/documents")
+                .header(HEADER_AUTH, BEARER_PREFIX + tenantJwt)
+                .contentType(APPLICATION_JSON)
+                .content(nonNull(objectMapper.writeValueAsString(Map.of(
+                    "title", "Unsafe Spoofed File",
+                    "category", "TENANT_KYC",
+                    "fileName", "payload.sh",
+                    "mimeType", "application/x-sh",
+                    "contentBase64", unsafeB64,
+                    "verifySynchronously", true
+                )))))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.data.verificationStatus").value("REJECTED"))
+            .andExpect(jsonPath("$.data.verificationFlag").value("SECURITY_RISK_BLOCKED"));
+    }
+
+    private String loginViaOtp(String phone) throws Exception {
+        var req = mockMvc.perform(post("/api/v1/auth/otp/request")
+                .contentType(APPLICATION_JSON)
+                .content(nonNull(objectMapper.writeValueAsString(Map.of("mobileNumber", phone)))))
+            .andExpect(status().isOk())
+            .andReturn();
+        String challengeId = objectMapper.readTree(req.getResponse().getContentAsString()).path("data").path("challengeId").asText();
+        db.update(
+            "UPDATE otp_challenge SET otp_hash = :hash WHERE id = :id::uuid",
+            Map.of("hash", DbSupport.sha256Hex("654321"), "id", challengeId)
+        );
+        var verify = mockMvc.perform(post("/api/v1/auth/otp/verify")
+                .contentType(APPLICATION_JSON)
+                .content(nonNull(objectMapper.writeValueAsString(Map.of(
+                    "challengeId", challengeId,
+                    "mobileNumber", phone,
+                    "otp", "654321"
+                )))))
+            .andExpect(status().isOk())
+            .andReturn();
+        return objectMapper.readTree(verify.getResponse().getContentAsString()).path("data").path("session").path("token").asText();
     }
 }

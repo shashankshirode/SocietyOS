@@ -40,6 +40,8 @@ public class AuditService {
     private static final String COL_ENTRY_HASH = "entry_hash";
 
     private static final String SQL_LAST_HASH = "SELECT entry_hash FROM audit_log ORDER BY created_at DESC LIMIT 1";
+    private static final String SQL_CHECK_SOCIETY_EXISTS = "SELECT 1 FROM society WHERE id = :id";
+    private static final String SQL_CHECK_USER_EXISTS = "SELECT 1 FROM user_account WHERE id = :id";
     private static final String SQL_INSERT_AUDIT = """
         INSERT INTO audit_log (id, society_id, actor_user_id, actor_role, actor_name, action, resource_type, resource_id, summary, details, correlation_id, prev_hash, entry_hash, created_at)
         VALUES (:id, :societyId, :actorUserId, :actorRole, :actorName, :action, :resourceType, :resourceId, :summary, :details, :correlationId, :prevHash, :entryHash, :createdAt)
@@ -84,7 +86,9 @@ public class AuditService {
             String summary,
             Map<String, Object> details) {
         ActorPrincipal actor = TenantContext.getCurrentActor();
-        UUID actorUserId = actor != null ? actor.userId() : null;
+        UUID rawActorUserId = actor != null ? actor.userId() : null;
+        UUID effectiveSocietyId = resolveCommittedFk(SQL_CHECK_SOCIETY_EXISTS, societyId);
+        UUID effectiveActorUserId = resolveCommittedFk(SQL_CHECK_USER_EXISTS, rawActorUserId);
         String actorRole = actor != null ? actor.activeRole() : "SYSTEM";
         String actorName = actor != null ? actor.fullName() : "System";
 
@@ -93,13 +97,13 @@ public class AuditService {
 
         Instant now = Instant.now();
         String entryHash = DbSupport.sha256Hex(
-            prevHash + "|" + societyId + "|" + actorUserId + "|" + action + "|" + resourceType + "|" + resourceId + "|" + now
+            prevHash + "|" + societyId + "|" + rawActorUserId + "|" + action + "|" + resourceType + "|" + resourceId + "|" + now
         );
 
         var params = DbSupport.params()
             .addValue(ApiConstants.KEY_ID, UUID.randomUUID())
-            .addValue(ApiConstants.KEY_SOCIETY_ID, societyId)
-            .addValue("actorUserId", actorUserId)
+            .addValue(ApiConstants.KEY_SOCIETY_ID, effectiveSocietyId)
+            .addValue("actorUserId", effectiveActorUserId)
             .addValue("actorRole", actorRole)
             .addValue("actorName", actorName)
             .addValue(COL_ACTION, action)
@@ -113,6 +117,13 @@ public class AuditService {
             .addValue(ApiConstants.KEY_CREATED_AT, Timestamp.from(now));
 
         db.update(SQL_INSERT_AUDIT, params);
+    }
+
+    private UUID resolveCommittedFk(String sql, UUID candidate) {
+        if (candidate == null) {
+            return null;
+        }
+        return db.queryList(sql, Map.of(ApiConstants.KEY_ID, candidate), Integer.class).isEmpty() ? null : candidate;
     }
 
     @Transactional(readOnly = true, isolation = Isolation.READ_COMMITTED)

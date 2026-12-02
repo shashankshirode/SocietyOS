@@ -1,6 +1,12 @@
 import * as React from 'react';
 import { residentHomeContextStore } from '../../modules/resident/homeContext/state/residentHomeContext.store';
 import { getResidentHomeFeatureFlagOverrides } from '../../modules/resident/homeContext/utils/residentHomeContextFeatureFlags';
+import {
+  getEntitlementsSnapshot,
+  subscribeEntitlements,
+  syncSocietyEntitlements,
+  type FeatureEntitlementItem,
+} from './societyEntitlementsStore';
 
 export const featureFlags = {
   coreMvp: {
@@ -264,23 +270,142 @@ export const defaultFeatureFlags = {
 export type FeatureFlags = typeof defaultFeatureFlags;
 export type FeatureFlagKey = keyof FeatureFlags;
 
+const BACKEND_TO_CLIENT_FLAG_MAP: Record<string, readonly FeatureFlagKey[]> = {
+  'resident.visitorPasses': ['visitorManagement', 'parcelHandover'],
+  'resident.complaints': ['complaints'],
+  'resident.billing': ['maintenanceBilling'],
+  'resident.notices': ['notices'],
+  'resident.facilityBooking': ['facilityBooking', 'guestRoomBooking', 'facilityDeposits', 'facilityQrCheckIn'],
+  'resident.documents': ['documentVault', 'residentDocumentArchive'],
+  'resident.noc': ['nocRequests', 'digitalNocRequests'],
+  'resident.parking': ['parking', 'parkingVehicles', 'visitorParking'],
+  'workforce.attendance': ['staffAttendance', 'domesticHelpManagement'],
+  'resident.governance': ['governance', 'polls', 'meetingRecords', 'resolutionTracker', 'committeeElection', 'agmSgmMeetings'],
+  'resident.emergency': ['residentEmergency'],
+  'community.marketplace': ['communityMarketplace', 'marketplace'],
+  'hardware.universalAdapters': [
+    'hardwareIntegration',
+    'hardwareIntegrationReadiness',
+    'deviceRegistry',
+    'gateHardwareReadiness',
+    'anprReadiness',
+    'rfidReadiness',
+    'boomBarrierPlaceholder',
+    'smartMeterReadiness',
+  ],
+};
+
+function expandServerFlagOverrides(flagsMap: Record<string, boolean>): Partial<Record<FeatureFlagKey, boolean>> {
+  const overrides: Partial<Record<FeatureFlagKey, boolean>> = {};
+  for (const [key, enabled] of Object.entries(flagsMap)) {
+    if (key in defaultFeatureFlags) {
+      overrides[key as FeatureFlagKey] = enabled;
+    }
+    const mapped = BACKEND_TO_CLIENT_FLAG_MAP[key];
+    if (mapped) {
+      for (const clientKey of mapped) {
+        overrides[clientKey] = enabled;
+      }
+    }
+  }
+  return overrides;
+}
+
+const OFFLINE_CATALOG_META: ReadonlyArray<{
+  flagKey: string;
+  clientKey: FeatureFlagKey;
+  title: string;
+  description: string;
+  category: string;
+  minimumTier: string;
+}> = [
+  { flagKey: 'resident.visitorPasses', clientKey: 'visitorManagement', title: 'Visitor & Gate Passes', description: 'Pre-approved QR gate passes, deliveries & security entry logs.', category: 'MODULE', minimumTier: 'STARTER' },
+  { flagKey: 'resident.complaints', clientKey: 'complaints', title: 'Helpdesk & Complaints', description: 'Resident issue ticketing, SLA tracking & proof of resolution.', category: 'MODULE', minimumTier: 'STARTER' },
+  { flagKey: 'resident.billing', clientKey: 'maintenanceBilling', title: 'Maintenance Billing & Ledger', description: 'Monthly dues, receipts & society accounting ledger.', category: 'MODULE', minimumTier: 'STARTER' },
+  { flagKey: 'resident.notices', clientKey: 'notices', title: 'Notice Board & Broadcasts', description: 'Official circulars and community announcements.', category: 'MODULE', minimumTier: 'STARTER' },
+  { flagKey: 'resident.facilityBooking', clientKey: 'facilityBooking', title: 'Clubhouse & Facility Booking', description: 'Amenity slot reservations, deposits & availability.', category: 'MODULE', minimumTier: 'GROWTH' },
+  { flagKey: 'resident.documents', clientKey: 'documentVault', title: 'Society Document Vault', description: 'Bylaws, AGM minutes & share certificate repository.', category: 'MODULE', minimumTier: 'GROWTH' },
+  { flagKey: 'resident.noc', clientKey: 'nocRequests', title: 'NOC & Move-In Workflows', description: 'Move-in/move-out permissions & digital NOC approvals.', category: 'MODULE', minimumTier: 'GROWTH' },
+  { flagKey: 'resident.parking', clientKey: 'parking', title: 'Parking & Vehicle Registry', description: 'Slot allocation & resident vehicle directory.', category: 'MODULE', minimumTier: 'GROWTH' },
+  { flagKey: 'workforce.attendance', clientKey: 'staffAttendance', title: 'Staff & Domestic Help Registry', description: 'Housekeeping, guard & domestic staff attendance tracking.', category: 'MODULE', minimumTier: 'GROWTH' },
+  { flagKey: 'resident.governance', clientKey: 'governance', title: 'Governance, AGM & Polls', description: 'Committee resolutions, elections & society voting.', category: 'MODULE', minimumTier: 'GROWTH' },
+  { flagKey: 'resident.emergency', clientKey: 'residentEmergency', title: 'Emergency SOS & Panic Alerts', description: 'One-tap panic button and responder escalation.', category: 'MODULE', minimumTier: 'PRO' },
+  { flagKey: 'community.marketplace', clientKey: 'communityMarketplace', title: 'Community Marketplace', description: 'Verified resident listings & neighborhood marketplace.', category: 'MODULE', minimumTier: 'PRO' },
+  { flagKey: 'hardware.universalAdapters', clientKey: 'hardwareIntegrationReadiness', title: 'ANPR, Boom Barrier & IoT Hardware', description: 'Automated gate barriers, ANPR cameras & smart meters.', category: 'HARDWARE', minimumTier: 'FULL_ENTERPRISE' },
+];
+
 export function useFeatureFlags() {
-  const refetch = React.useCallback(async () => undefined, []);
   const activeHome = React.useSyncExternalStore(
     residentHomeContextStore.subscribe,
     residentHomeContextStore.getActiveContext,
     residentHomeContextStore.getActiveContext
   );
-  const runtimeFeatureFlags: Record<FeatureFlagKey, boolean> = {
-    ...defaultFeatureFlags,
-    ...getResidentHomeFeatureFlagOverrides(activeHome),
-  };
+  const entitlements = React.useSyncExternalStore(
+    subscribeEntitlements,
+    getEntitlementsSnapshot,
+    getEntitlementsSnapshot
+  );
+
+  React.useEffect(() => {
+    void syncSocietyEntitlements(false);
+  }, []);
+
+  const refetch = React.useCallback(async () => {
+    await syncSocietyEntitlements(true);
+  }, []);
+
+  const serverOverrides = React.useMemo(
+    () => expandServerFlagOverrides(entitlements.flagsMap),
+    [entitlements.flagsMap]
+  );
+
+  const runtimeFeatureFlags: Record<FeatureFlagKey, boolean> = React.useMemo(
+    () => ({
+      ...defaultFeatureFlags,
+      ...getResidentHomeFeatureFlagOverrides(activeHome),
+      ...serverOverrides,
+    }),
+    [activeHome, serverOverrides]
+  );
+
+  const resolvedCatalog = React.useMemo((): {
+    enabledFeatures: FeatureEntitlementItem[];
+    missingFeatures: FeatureEntitlementItem[];
+    allFeatures: FeatureEntitlementItem[];
+  } => {
+    if (entitlements.allFeatures.length > 0) {
+      return {
+        enabledFeatures: entitlements.enabledFeatures,
+        missingFeatures: entitlements.missingFeatures,
+        allFeatures: entitlements.allFeatures,
+      };
+    }
+    const fallbackAll: FeatureEntitlementItem[] = OFFLINE_CATALOG_META.map((item) => ({
+      flagKey: item.flagKey,
+      title: item.title,
+      description: item.description,
+      category: item.category,
+      minimumTier: item.minimumTier,
+      enabled: Boolean(runtimeFeatureFlags[item.clientKey]),
+      clientAliases: [String(item.clientKey)],
+    }));
+    return {
+      enabledFeatures: fallbackAll.filter((f) => f.enabled),
+      missingFeatures: fallbackAll.filter((f) => !f.enabled),
+      allFeatures: fallbackAll,
+    };
+  }, [entitlements.allFeatures, entitlements.enabledFeatures, entitlements.missingFeatures, runtimeFeatureFlags]);
 
   return {
     flags: runtimeFeatureFlags,
-    isEnabled: (flag: FeatureFlagKey) => runtimeFeatureFlags[flag],
-    isLoading: false,
-    error: null,
+    isEnabled: (flag: FeatureFlagKey) => Boolean(runtimeFeatureFlags[flag]),
+    planCode: entitlements.planCode ?? 'FREE_LAUNCH',
+    societyName: entitlements.societyName ?? activeHome.societyName ?? 'SocietyOS',
+    enabledFeatures: resolvedCatalog.enabledFeatures,
+    missingFeatures: resolvedCatalog.missingFeatures,
+    allFeatures: resolvedCatalog.allFeatures,
+    isLoading: entitlements.isLoading,
+    error: entitlements.error,
     refetch,
   };
 }

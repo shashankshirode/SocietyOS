@@ -16,7 +16,9 @@ import com.societyos.shared.domain.AuditEnums.AuditAction;
 import com.societyos.shared.domain.AuditEnums.AuditResourceType;
 import com.societyos.shared.domain.CodeGenerator;
 import com.societyos.shared.domain.ErrorCode;
+import com.societyos.shared.domain.FeatureCatalog;
 import com.societyos.shared.domain.PaymentMode;
+import com.societyos.shared.featureflags.FeatureFlagService;
 import com.societyos.shared.infrastructure.TenantScopeSupport;
 import com.societyos.shared.security.ActorPrincipal;
 import com.societyos.shared.security.TenantContext;
@@ -59,23 +61,27 @@ public class ResidentBillingService {
     private final LedgerPostingService ledgerPostingService;
     private final TenantScopeSupport tenantScope;
     private final AuditService auditService;
+    private final FeatureFlagService featureFlagService;
 
     public ResidentBillingService(
             BillingRepository billingRepository,
             TreasuryReportRepository treasuryReportRepository,
             LedgerPostingService ledgerPostingService,
             TenantScopeSupport tenantScope,
-            AuditService auditService) {
+            AuditService auditService,
+            FeatureFlagService featureFlagService) {
         this.billingRepository = billingRepository;
         this.treasuryReportRepository = treasuryReportRepository;
         this.ledgerPostingService = ledgerPostingService;
         this.tenantScope = tenantScope;
         this.auditService = auditService;
+        this.featureFlagService = featureFlagService;
     }
 
     public Map<String, Object> getResidentBillingSummary() {
         ActorPrincipal actor = TenantContext.requireActor();
         UUID sid = TenantContext.requireSocietyId();
+        featureFlagService.requireEnabled(sid, FeatureCatalog.MAINTENANCE_BILLING.flagKey());
         String societyName = DbSupport.strOrDefault(actor.societyName(), FALLBACK_SOCIETY_NAME);
         var bills = billingRepository.listResidentBills(sid, actor.unitId(), null).stream()
             .map(b -> mapResidentBillDto(b, societyName))
@@ -112,6 +118,7 @@ public class ResidentBillingService {
     public Map<String, Object> getResidentBills(String filter, int pageSize) {
         ActorPrincipal actor = TenantContext.requireActor();
         UUID sid = TenantContext.requireSocietyId();
+        featureFlagService.requireEnabled(sid, FeatureCatalog.MAINTENANCE_BILLING.flagKey());
         String societyName = DbSupport.strOrDefault(actor.societyName(), FALLBACK_SOCIETY_NAME);
         int boundedLimit = Math.clamp(pageSize, 1, 100);
         ResidentBillFilter billFilter = ResidentBillFilter.fromRaw(filter);
@@ -191,6 +198,7 @@ public class ResidentBillingService {
     public Map<String, Object> confirmPaymentOrder(Map<String, Object> body) {
         ActorPrincipal actor = TenantContext.requireActor();
         UUID sid = TenantContext.requireSocietyId();
+        featureFlagService.requireEnabled(sid, FeatureCatalog.MAINTENANCE_BILLING.flagKey());
         Map<String, Object> payload = DbSupport.safeBody(body);
         UUID billId = DbSupport.tryParseUuid(DbSupport.str(payload.get(KEY_BILL_ID)));
         BigDecimal requestedAmount = DbSupport.dec(payload.get(ApiConstants.KEY_AMOUNT));

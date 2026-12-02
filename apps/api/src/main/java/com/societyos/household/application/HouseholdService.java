@@ -1,5 +1,6 @@
 package com.societyos.household.application;
 
+import com.societyos.communications.application.DocumentVaultService;
 import com.societyos.household.domain.HouseholdEnums;
 import com.societyos.household.infrastructure.HouseholdRepository;
 import com.societyos.shared.api.ApiConstants;
@@ -33,10 +34,15 @@ public class HouseholdService {
     private static final String MSG_UNIT_REQUIRED = "No unit assigned to active session";
 
     private final HouseholdRepository householdRepository;
+    private final DocumentVaultService documentVaultService;
     private final AuditService auditService;
 
-    public HouseholdService(HouseholdRepository householdRepository, AuditService auditService) {
+    public HouseholdService(
+            HouseholdRepository householdRepository,
+            DocumentVaultService documentVaultService,
+            AuditService auditService) {
         this.householdRepository = householdRepository;
+        this.documentVaultService = documentVaultService;
         this.auditService = auditService;
     }
 
@@ -236,6 +242,14 @@ public class HouseholdService {
             throw SocietyOsException.notFound("Flat not found in this society");
         }
         return householdRepository.getFlatDetail(societyId, resolvedUnitId);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRED, isolation = Isolation.READ_COMMITTED)
+    public Map<String, Object> uploadHouseholdDocument(Map<String, Object> body) {
+        Map<String, Object> payload = DbSupport.safeBody(body);
+        Map<String, Object> enriched = new LinkedHashMap<>(payload);
+        enriched.putIfAbsent(ApiConstants.KEY_CATEGORY, "TENANT_KYC");
+        return documentVaultService.uploadDocument(enriched);
     }
 
     private UUID requireActorUnit(ActorPrincipal actor) {

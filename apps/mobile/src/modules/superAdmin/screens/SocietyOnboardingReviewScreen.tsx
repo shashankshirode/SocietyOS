@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ScreenContainer } from "../../../shared/layouts/ScreenContainer";
@@ -5,6 +6,8 @@ import { ResponsivePageHeader } from "../../../shared/layouts/ResponsivePageHead
 import { AppButton } from "../../../shared/components/AppButton";
 import { LoadingState } from "../../../shared/feedback/LoadingState";
 import { ErrorState } from "../../../shared/feedback/ErrorState";
+import { AppAlert } from "../../../ui/modal/AppAlert";
+import { superAdminRepository } from "../data/superAdmin.repository";
 import { useOnboardingDraftDetail } from "../hooks/useOnboardingDraftDetail";
 import { SuperAdminWarningBanner } from "../components/SuperAdminWarningBanner";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
@@ -16,11 +19,19 @@ export function SocietyOnboardingReviewScreen({ route, navigation }: Props) {
     const localizedUiText = useGeneratedUiMessages().uiLiterals;
     const { draftId } = route.params;
     const { data, isLoading, error, refetch } = useOnboardingDraftDetail(draftId);
+    const [isActivating, setIsActivating] = useState(false);
     if (isLoading)
         return <LoadingState />;
     if (error || !data)
         return <ErrorState message={error?.message || localizedUiText.m_ddf785b79c42} onRetry={refetch}/>;
-    const handleActivate = () => {
+    const handleActivate = async () => {
+        setIsActivating(true);
+        const res = await superAdminRepository.activateOnboardingDraft(draftId);
+        setIsActivating(false);
+        if (!res.ok) {
+            AppAlert.alert('Activation Failed', res.error.message);
+            return;
+        }
         navigation.reset({
             index: 0,
             routes: [{ name: 'SuperAdminHome' }],
@@ -65,7 +76,7 @@ export function SocietyOnboardingReviewScreen({ route, navigation }: Props) {
           </View>
 
           <View style={styles.btnBox}>
-            <AppButton title={localizedUiText.m_e64896eb6afe} onPress={handleActivate}/>
+            <AppButton title={localizedUiText.m_e64896eb6afe} onPress={() => void handleActivate()} loading={isActivating}/>
           </View>
         </ScrollView>
       </SafeAreaView>

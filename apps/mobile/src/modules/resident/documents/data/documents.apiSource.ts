@@ -37,5 +37,8 @@ export class DocumentsApiSource {
         const documentId = requiredDocumentId(params);
         return apiClient.post<requestDocumentAccessRecord>(apiEndpoints.documents.accessRequests(documentId), params, { idempotencyKey: createIdempotencyKey(`resident-document-access-request-${documentId}`) });
     }
+    async verifyDocumentNow(documentId: string): Promise<JsonObject> {
+        return apiClient.post<JsonObject>(apiEndpoints.documents.verify(documentId), {});
+    }
 }
 

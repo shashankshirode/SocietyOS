@@ -29,6 +29,7 @@ function documentTimestamp(document: DocumentInfo): number {
 function DocumentRow({ document, onPress }: { document: DocumentInfo; onPress: () => void }) {
   const theme = useResidentTheme();
   const copy = useMessages().documents;
+  const verificationLabel = (document.verificationFlag ?? document.verificationStatus ?? document.status).replaceAll('_', ' ');
   const dateLabel = document.expiryDate
     ? `${copy.expires} ${formatResidentDate(document.expiryDate)}`
     : document.verifiedDate
@@ -39,9 +40,13 @@ function DocumentRow({ document, onPress }: { document: DocumentInfo; onPress: (
   return (
     <Pressable onPress={onPress} style={[styles.documentRow, createBorderStyle(theme.border)]} accessibilityRole="button" accessibilityLabel={document.title}>
       <View style={styles.documentCopy}>
-        <SafeText variant="tiny" style={createColorStyle(theme.textMuted)}>{getDocumentCategoryLabel(document.category)}</SafeText>
+        <SafeText variant="tiny" style={createColorStyle(theme.textMuted)}>
+          {getDocumentCategoryLabel(document.category)}{document.uploadedOnBehalf ? ' · ADDED BY ADMIN' : ''}
+        </SafeText>
         <SafeText variant="title" style={createColorStyle(theme.textPrimary)} numberOfLines={2}>{document.title}</SafeText>
-        <SafeText variant="caption" style={createColorStyle(theme.textSecondary)}>{dateLabel} · {document.status.replaceAll('_', ' ')}</SafeText>
+        <SafeText variant="caption" style={createColorStyle(theme.textSecondary)}>
+          {dateLabel} · {verificationLabel}{typeof document.verificationScore === 'number' && document.verificationScore > 0 ? ` (${document.verificationScore}%)` : ''}
+        </SafeText>
       </View>
       <Ionicons name={document.sensitivity === 'PUBLIC' ? 'arrow-forward' : 'lock-closed-outline'} size={18} color={theme.textSecondary} />
     </Pressable>

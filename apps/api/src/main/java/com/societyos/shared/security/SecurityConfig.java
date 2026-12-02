@@ -16,6 +16,7 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -28,14 +29,17 @@ import java.util.List;
 public class SecurityConfig {
 
     private final ObjectProvider<JwtAuthenticationFilter> jwtAuthenticationFilterProvider;
+    private final ObjectProvider<SecurityRateLimitFilter> rateLimitFilterProvider;
     private final ObjectMapper objectMapper;
     private final Environment environment;
 
     public SecurityConfig(
             ObjectProvider<JwtAuthenticationFilter> jwtAuthenticationFilterProvider,
+            ObjectProvider<SecurityRateLimitFilter> rateLimitFilterProvider,
             ObjectMapper objectMapper,
             Environment environment) {
         this.jwtAuthenticationFilterProvider = jwtAuthenticationFilterProvider;
+        this.rateLimitFilterProvider = rateLimitFilterProvider;
         this.objectMapper = objectMapper;
         this.environment = environment;
     }
@@ -47,8 +51,16 @@ public class SecurityConfig {
             .sessionManagement(session ->
                 session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+            .headers(headers -> headers
+                .frameOptions(frame -> frame.deny())
+                .contentTypeOptions(contentType -> {})
+                .referrerPolicy(referrer -> referrer.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER))
+                .contentSecurityPolicy(csp -> csp.policyDirectives("default-src 'none'; frame-ancestors 'none'"))
+                .cacheControl(cache -> {})
+            )
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.GET, "/api/v1/public/**").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/v1/public/societies/register-request").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/v1/auth/otp/request", "/api/v1/auth/otp/resend").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/v1/auth/otp/verify").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/v1/auth/refresh", "/api/v1/auth/refresh-token").permitAll()
@@ -87,6 +99,11 @@ public class SecurityConfig {
                 })
             );
 
+        SecurityRateLimitFilter rateLimitFilter = rateLimitFilterProvider.getIfAvailable();
+        if (rateLimitFilter != null) {
+            http.addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class);
+        }
+
         JwtAuthenticationFilter jwtFilter = jwtAuthenticationFilterProvider.getIfAvailable();
         if (jwtFilter != null) {
             http.addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
@@ -101,6 +118,9 @@ public class SecurityConfig {
             .bind("cors.allowed-origins", Bindable.listOf(String.class))
             .orElseGet(() -> List.of(
                 "http://localhost:8081",
+                "http://localhost:5173",
+                "http://localhost:4173",
+                "http://localhost:3000",
                 "http://localhost:19000",
                 "http://localhost:19006",
                 "exp://localhost:8081"

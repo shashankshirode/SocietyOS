@@ -40,16 +40,19 @@ public class NocAndMoveService {
 
     private final NocAndMoveRepository repository;
     private final NocDuesFailureRecorder duesFailureRecorder;
+    private final DocumentVaultService documentVaultService;
     private final TenantScopeSupport tenantScope;
     private final AuditService auditService;
 
     public NocAndMoveService(
             NocAndMoveRepository repository,
             NocDuesFailureRecorder duesFailureRecorder,
+            DocumentVaultService documentVaultService,
             TenantScopeSupport tenantScope,
             AuditService auditService) {
         this.repository = repository;
         this.duesFailureRecorder = duesFailureRecorder;
+        this.documentVaultService = documentVaultService;
         this.tenantScope = tenantScope;
         this.auditService = auditService;
     }
@@ -76,7 +79,7 @@ public class NocAndMoveService {
         BigDecimal dues = DbSupport.dec(unit.get("outstanding_amount"));
         boolean duesClear = dues.compareTo(BigDecimal.ZERO) <= 0;
         NocType nocType = DbSupport.enumOrDefault(payload.get("nocType"), NocType.class, NocType.PASSPORT_AND_ADDRESS);
-        return repository.insertNocRequest(
+        Map<String, Object> created = repository.insertNocRequest(
             UUID.randomUUID(),
             sid,
             unitId,
@@ -90,6 +93,15 @@ public class NocAndMoveService {
             duesClear,
             dues
         );
+        if (payload.get("fileName") != null || payload.get("contentBase64") != null || payload.get("fileBase64") != null) {
+            Map<String, Object> docPayload = new LinkedHashMap<>(payload);
+            docPayload.putIfAbsent(ApiConstants.KEY_UNIT_ID, unitId.toString());
+            docPayload.putIfAbsent(ApiConstants.KEY_CATEGORY, "SOCIETY_NOC");
+            Map<String, Object> out = new LinkedHashMap<>(created);
+            out.put("attachedDocument", documentVaultService.uploadDocument(docPayload));
+            return out;
+        }
+        return created;
     }
 
     @Transactional(propagation = Propagation.REQUIRED, isolation = Isolation.REPEATABLE_READ)
@@ -168,7 +180,7 @@ public class NocAndMoveService {
         Map<String, Object> payload = DbSupport.safeBody(body);
         UUID unitId = tenantScope.requireActorUnitId(actor);
         LocalDate scheduledDate = DbSupport.parseLocalDateOrDefault(payload.get("scheduledDate"), LocalDate.now().plusDays(2));
-        return repository.insertMoveRequest(
+        Map<String, Object> created = repository.insertMoveRequest(
             UUID.randomUUID(),
             sid,
             unitId,
@@ -182,6 +194,15 @@ public class NocAndMoveService {
             DbSupport.str(payload.get("vehicleNumber")),
             DbSupport.str(payload.get(ApiConstants.KEY_NOTES))
         );
+        if (payload.get("fileName") != null || payload.get("contentBase64") != null || payload.get("fileBase64") != null) {
+            Map<String, Object> docPayload = new LinkedHashMap<>(payload);
+            docPayload.putIfAbsent(ApiConstants.KEY_UNIT_ID, unitId.toString());
+            docPayload.putIfAbsent(ApiConstants.KEY_CATEGORY, "MOVE_IN_FORM");
+            Map<String, Object> out = new LinkedHashMap<>(created);
+            out.put("attachedDocument", documentVaultService.uploadDocument(docPayload));
+            return out;
+        }
+        return created;
     }
 
     public Map<String, Object> getMoveOrNocDetail(String id, boolean nocLookup) {

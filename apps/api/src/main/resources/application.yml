@@ -64,6 +64,7 @@ societyos:
   security:
     dev-auth-enabled: false
     jwt-secret: ${JWT_SECRET:}
+    master-key: ${MASTER_ENCRYPTION_KEY:}
     access-ttl-seconds: ${JWT_ACCESS_TTL_SECONDS:43200}
   storage:
     dir: ${SOCIETYOS_STORAGE_DIR:./data/societyos-objects}

@@ -41,7 +41,8 @@ public final class AuditEnums {
         SOCIETY_STATUS_CHANGED,
         STAFF_CHECK_IN,
         STAFF_CHECK_OUT,
-        STAFF_PUNCH_RECORDED
+        STAFF_PUNCH_RECORDED,
+        DOCUMENT_VERIFICATION
     }
 
     public enum AuditResourceType {
@@ -68,6 +69,7 @@ public final class AuditEnums {
         POLL,
         ELECTION,
         HARDWARE_DEVICE,
+        DOCUMENT,
         SOCIETY,
         STAFF_ATTENDANCE
     }

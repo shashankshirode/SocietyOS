@@ -29,10 +29,18 @@ export type DocumentStatus =
   | 'REQUIRED'
   | 'UPLOADED'
   | 'PENDING_VERIFICATION'
+  | 'SCANNING'
   | 'VERIFIED'
+  | 'FLAGGED'
   | 'REJECTED'
   | 'EXPIRED'
   | 'NOT_REQUIRED';
+
+export type DocumentVerificationFlag =
+  | 'BACKGROUND_CHECK_PENDING'
+  | 'VERIFIED_AUTHENTIC'
+  | 'NEEDS_MANUAL_REVIEW'
+  | 'SECURITY_RISK_BLOCKED';
 
 export type DocumentSensitivity =
   | 'PUBLIC'
@@ -60,6 +68,14 @@ export interface DocumentInfo extends ResidentScopedEntity {
   description?: string;
   rejectionReason?: string;
   isSocietyDoc?: boolean;
+  verificationStatus?: DocumentStatus;
+  verificationFlag?: DocumentVerificationFlag | string;
+  verificationScore?: number;
+  verificationSummary?: string;
+  verificationCheckedAt?: string;
+  uploadedOnBehalf?: boolean;
+  isEncrypted?: boolean;
+  encryptionVersion?: string;
 }
 
 export type DocumentAccessAction = 'VIEWED' | 'DOWNLOADED' | 'SHARED' | 'UPDATED' | 'VERIFIED' | 'REJECTED';

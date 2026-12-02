@@ -26,6 +26,9 @@
     "mobile:verify:types": "npm --prefix apps/mobile run verify:types",
     "mobile:verify:clean-source": "npm --prefix apps/mobile run verify:clean-source",
     "mobile:export": "npm --prefix apps/mobile exec expo export --platform ios",
-    "mobile:export:web": "npm --prefix apps/mobile exec expo export --platform web"
+    "mobile:export:web": "npm --prefix apps/mobile exec expo export --platform web",
+    "web:dev": "npm --prefix apps/web run dev",
+    "web:build": "npm --prefix apps/web run build",
+    "web:typecheck": "npm --prefix apps/web run typecheck"
   }
 }

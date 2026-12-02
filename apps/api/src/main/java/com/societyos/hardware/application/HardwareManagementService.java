@@ -12,6 +12,8 @@ import com.societyos.shared.audit.AuditService;
 import com.societyos.shared.domain.AuditEnums.AuditAction;
 import com.societyos.shared.domain.AuditEnums.AuditResourceType;
 import com.societyos.shared.domain.CodeGenerator;
+import com.societyos.shared.domain.FeatureCatalog;
+import com.societyos.shared.featureflags.FeatureFlagService;
 import com.societyos.shared.security.ActorPrincipal;
 import com.societyos.shared.security.TenantContext;
 import org.springframework.stereotype.Service;
@@ -38,16 +40,19 @@ public class HardwareManagementService {
     private final HardwareTelemetryRepository telemetryRepository;
     private final HardwareAdapterEngine adapterEngine;
     private final AuditService auditService;
+    private final FeatureFlagService featureFlagService;
 
     public HardwareManagementService(
             HardwareDeviceRepository deviceRepository,
             HardwareTelemetryRepository telemetryRepository,
             HardwareAdapterEngine adapterEngine,
-            AuditService auditService) {
+            AuditService auditService,
+            FeatureFlagService featureFlagService) {
         this.deviceRepository = deviceRepository;
         this.telemetryRepository = telemetryRepository;
         this.adapterEngine = adapterEngine;
         this.auditService = auditService;
+        this.featureFlagService = featureFlagService;
     }
 
     public List<Map<String, Object>> listVendorTemplates(String deviceType) {
@@ -83,6 +88,7 @@ public class HardwareManagementService {
     public Map<String, Object> getDashboard() {
         TenantContext.requireAnyRole(ApiConstants.GATE_STAFF_ROLES);
         UUID sid = TenantContext.requireSocietyId();
+        featureFlagService.requireEnabled(sid, FeatureCatalog.HARDWARE_ADAPTERS.flagKey());
         List<Map<String, Object>> devices = listDevicesMapped(sid);
         long connected = devices.stream().filter(d -> ConnectionStatus.CONNECTED.name().equals(d.get("connectionStatus"))).count();
         long offline = devices.size() - connected;
@@ -100,12 +106,15 @@ public class HardwareManagementService {
 
     public List<Map<String, Object>> listDevices() {
         TenantContext.requireAnyRole(ApiConstants.GATE_STAFF_ROLES);
-        return listDevicesMapped(TenantContext.requireSocietyId());
+        UUID sid = TenantContext.requireSocietyId();
+        featureFlagService.requireEnabled(sid, FeatureCatalog.HARDWARE_ADAPTERS.flagKey());
+        return listDevicesMapped(sid);
     }
 
     public Map<String, Object> getDevice(String deviceId) {
         TenantContext.requireAnyRole(ApiConstants.GATE_STAFF_ROLES);
         UUID sid = TenantContext.requireSocietyId();
+        featureFlagService.requireEnabled(sid, FeatureCatalog.HARDWARE_ADAPTERS.flagKey());
         return deviceRepository.mapDevice(deviceRepository.findDeviceOrThrow(DbSupport.requireUuid(deviceId, PARAM_DEVICE_ID), sid));
     }
 
@@ -114,6 +123,7 @@ public class HardwareManagementService {
         TenantContext.requireAnyRole(ApiConstants.FACILITY_OPS_ROLES);
         ActorPrincipal actor = TenantContext.requireActor();
         UUID sid = TenantContext.requireSocietyId();
+        featureFlagService.requireEnabled(sid, FeatureCatalog.HARDWARE_ADAPTERS.flagKey());
         Map<String, Object> safeBody = DbSupport.safeBody(body);
         UUID id = UUID.randomUUID();
         String rawSecret = DbSupport.str(safeBody.get("credentialSecret"));

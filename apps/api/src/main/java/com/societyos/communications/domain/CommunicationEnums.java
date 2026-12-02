@@ -81,7 +81,23 @@ public final class CommunicationEnums {
     public enum DocumentVisibility {
         UNIT_PRIVATE,
         SOCIETY_PUBLIC,
-        COMMITTEE_ONLY
+        COMMITTEE_ONLY,
+        ADMIN_ONLY
+    }
+
+    public enum DocumentVerificationStatus {
+        PENDING_VERIFICATION,
+        SCANNING,
+        VERIFIED,
+        FLAGGED,
+        REJECTED
+    }
+
+    public enum DocumentVerificationFlag {
+        BACKGROUND_CHECK_PENDING,
+        VERIFIED_AUTHENTIC,
+        NEEDS_MANUAL_REVIEW,
+        SECURITY_RISK_BLOCKED
     }
 
     public enum DocumentAccessAction {

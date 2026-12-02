@@ -13,8 +13,10 @@ import com.societyos.shared.domain.AuditEnums.AuditAction;
 import com.societyos.shared.domain.AuditEnums.AuditResourceType;
 import com.societyos.shared.domain.CodeGenerator;
 import com.societyos.shared.domain.ErrorCode;
+import com.societyos.shared.domain.FeatureCatalog;
 import com.societyos.shared.domain.NotificationEnums.NotificationCategory;
 import com.societyos.shared.domain.NotificationEnums.NotificationPriority;
+import com.societyos.shared.featureflags.FeatureFlagService;
 import com.societyos.shared.idempotency.IdempotencyService;
 import com.societyos.shared.infrastructure.TenantScopeSupport;
 import com.societyos.shared.notifications.NotificationService;
@@ -65,6 +67,7 @@ public class GateVisitorService {
     private final AuditService auditService;
     private final IdempotencyService idempotencyService;
     private final NotificationService notificationService;
+    private final FeatureFlagService featureFlagService;
 
     public GateVisitorService(
             VisitorPassRepository passRepository,
@@ -72,18 +75,21 @@ public class GateVisitorService {
             TenantScopeSupport tenantScope,
             AuditService auditService,
             IdempotencyService idempotencyService,
-            NotificationService notificationService) {
+            NotificationService notificationService,
+            FeatureFlagService featureFlagService) {
         this.passRepository = passRepository;
         this.operationsRepository = operationsRepository;
         this.tenantScope = tenantScope;
         this.auditService = auditService;
         this.idempotencyService = idempotencyService;
         this.notificationService = notificationService;
+        this.featureFlagService = featureFlagService;
     }
 
     public List<Map<String, Object>> listVisitorPasses(String status, String unitId) {
         ActorPrincipal actor = TenantContext.requireActor();
         UUID sid = TenantContext.requireSocietyId();
+        featureFlagService.requireEnabled(sid, FeatureCatalog.VISITOR_PASSES.flagKey());
         boolean isGuardOrAdmin = actor.hasAnyRole(ApiConstants.GATE_STAFF_ROLES);
         UUID filterUnit = isGuardOrAdmin
             ? (unitId != null ? tenantScope.resolveUnitIdNullable(sid, unitId) : null)
@@ -103,6 +109,7 @@ public class GateVisitorService {
     public PassCreationOutcome createVisitorPass(String idempotencyKey, Map<String, Object> body) {
         ActorPrincipal actor = TenantContext.requireActor();
         UUID sid = TenantContext.requireSocietyId();
+        featureFlagService.requireEnabled(sid, FeatureCatalog.VISITOR_PASSES.flagKey());
         Map<String, Object> payload = DbSupport.safeBody(body);
         var replay = idempotencyService.findReplay(idempotencyKey, actor.userId().toString(), "/api/v1/visitors", payload);
         if (replay.isPresent()) {

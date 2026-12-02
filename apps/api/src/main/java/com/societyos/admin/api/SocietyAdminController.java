@@ -66,6 +66,31 @@ public class SocietyAdminController {
         return ResponseEntity.ok(ApiResponse.ok(adminService.listResidents(), ApiConstants.extractTraceId(request)));
     }
 
+    @PostMapping("/admin/residents")
+    @Operation(summary = "Generate a resident, owner, tenant, family, or staff user account in the active society")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> createResident(
+            @RequestBody Map<String, Object> body, HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+            .body(ApiResponse.ok(adminService.createResident(body), ApiConstants.extractTraceId(request)));
+    }
+
+    @GetMapping("/admin/residents/{residentId}")
+    @Operation(summary = "Get society resident detail including their unit and document verification statuses")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getResidentDetail(
+            @PathVariable String residentId, HttpServletRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(adminService.getResidentDetail(residentId), ApiConstants.extractTraceId(request)));
+    }
+
+    @PostMapping("/admin/residents/{residentId}/documents")
+    @Operation(summary = "Add an encrypted document on behalf of a society member and trigger background verification")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> uploadMemberDocument(
+            @PathVariable String residentId,
+            @RequestBody Map<String, Object> body,
+            HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+            .body(ApiResponse.ok(adminService.uploadMemberDocument(residentId, body), ApiConstants.extractTraceId(request)));
+    }
+
     @GetMapping("/admin/approvals")
     @Operation(summary = "List pending and historical admin approval items")
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> listApprovals(HttpServletRequest request) {
@@ -121,6 +146,13 @@ public class SocietyAdminController {
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> listFeatures(
             @PathVariable(required = false) String societyId, HttpServletRequest request) {
         return ResponseEntity.ok(ApiResponse.ok(adminService.listFeatures(societyId), ApiConstants.extractTraceId(request)));
+    }
+
+    @GetMapping({"/features/my", "/societies/{societyId}/entitlements", "/admin/features/entitlements"})
+    @Operation(summary = "Get canonical feature entitlements (enabled vs missing) for the active or specified society")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getEntitlements(
+            @PathVariable(required = false) String societyId, HttpServletRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(adminService.getEntitlements(societyId), ApiConstants.extractTraceId(request)));
     }
 
     @PutMapping({"/societies/{societyId}/features", "/admin/features"})

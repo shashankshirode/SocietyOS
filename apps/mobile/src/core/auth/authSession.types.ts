@@ -20,6 +20,16 @@ export type AuthSession = {
     unitLabel?: string | Absent;
     homeContextId?: string | Absent;
     isHouseholdAdmin?: boolean | Absent;
+    isPlatformAdmin?: boolean | Absent;
+    memberships?: readonly {
+        societyId: string;
+        societyCode?: string | Absent;
+        societyName?: string | Absent;
+        unitId?: string | Absent;
+        unitLabel?: string | Absent;
+        role: string;
+        isHouseholdAdmin?: boolean | Absent;
+    }[] | Absent;
     gateName?: string | Absent;
     shiftLabel?: string | Absent;
     token?: string | Absent;

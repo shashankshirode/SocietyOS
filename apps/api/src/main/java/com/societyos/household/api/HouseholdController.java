@@ -105,4 +105,12 @@ public class HouseholdController {
             @PathVariable String unitId, HttpServletRequest request) {
         return ResponseEntity.ok(ApiResponse.ok(householdService.getFlatDetail(unitId), ApiConstants.extractTraceId(request)));
     }
+
+    @PostMapping("/resident/household/documents")
+    @Operation(summary = "Upload encrypted household/tenant KYC document for the flat and trigger background verification")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> uploadHouseholdDocument(
+            @RequestBody Map<String, Object> body, HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+            .body(ApiResponse.ok(householdService.uploadHouseholdDocument(body), ApiConstants.extractTraceId(request)));
+    }
 }

@@ -72,3 +72,6 @@ coverage-final.json
 # Logs
 *.log
 **/logs/
+
+# Runtime encrypted object storage test directory
+**/apps/api/data/

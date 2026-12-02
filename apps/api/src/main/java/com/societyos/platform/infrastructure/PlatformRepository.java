@@ -24,6 +24,8 @@ public class PlatformRepository {
     private static final String PARAM_ID = ApiConstants.KEY_ID;
     private static final String PARAM_SID = ApiConstants.PARAM_SID;
     private static final String PARAM_STATUS = "st";
+    private static final String PARAM_UID = "uid";
+    private static final String PARAM_ROLE = ApiConstants.KEY_ROLE;
 
     private static final String SQL_DASHBOARD_KPIS = """
         SELECT
@@ -32,14 +34,43 @@ public class PlatformRepository {
             (SELECT COUNT(*) FROM user_account WHERE status = :activeStatus) AS active_users,
             (SELECT COUNT(*) FROM platform_support_ticket WHERE status IN (:openTicketStatus, :inProgressTicketStatus, :escalatedTicketStatus)) AS open_tickets,
             (SELECT COUNT(*) FROM platform_operational_alert WHERE status = :activeStatus) AS active_alerts,
-            (SELECT COUNT(*) FROM platform_onboarding_draft WHERE status != :activatedStatus) AS pending_drafts
+            (SELECT COUNT(*) FROM platform_onboarding_draft WHERE status NOT IN (:activatedStatus, :rejectedStatus)) AS pending_drafts
         """;
 
-    private static final String SQL_FIND_ALL_SOCIETIES =
-        "SELECT * FROM society ORDER BY name";
+    private static final String SQL_FIND_ALL_SOCIETIES = """
+        SELECT s.*,
+               (SELECT COUNT(*) FROM unit u WHERE u.society_id = s.id) AS unit_count,
+               (SELECT COUNT(*) FROM society_membership m WHERE m.society_id = s.id AND m.status = :activeStatus) AS member_count
+        FROM society s
+        ORDER BY s.name
+        """;
+
+    private static final String SQL_FIND_SOCIETY_BY_ID = """
+        SELECT s.*,
+               (SELECT COUNT(*) FROM unit u WHERE u.society_id = s.id) AS unit_count,
+               (SELECT COUNT(*) FROM society_membership m WHERE m.society_id = s.id AND m.status = :activeStatus) AS member_count
+        FROM society s
+        WHERE s.id = :id
+        """;
 
     private static final String SQL_UPDATE_SOCIETY_STATUS =
         "UPDATE society SET status = :st, updated_at = now() WHERE id = :id";
+
+    private static final String SQL_UPDATE_SOCIETY_DETAILS = """
+        UPDATE society
+        SET name = COALESCE(:name, name),
+            legal_name = COALESCE(:legalName, legal_name),
+            category = COALESCE(:category, category),
+            address_line1 = COALESCE(:addr1, address_line1),
+            city = COALESCE(:city, city),
+            state = COALESCE(:state, state),
+            pincode = COALESCE(:pincode, pincode),
+            total_units = COALESCE(:totalUnits, total_units),
+            is_publicly_discoverable = COALESCE(:discoverable, is_publicly_discoverable),
+            plan_code = COALESCE(:planCode, plan_code),
+            updated_at = now()
+        WHERE id = :id
+        """;
 
     private static final String SQL_FIND_ONBOARDING_DRAFTS =
         "SELECT * FROM platform_onboarding_draft ORDER BY created_at DESC";
@@ -64,12 +95,66 @@ public class PlatformRepository {
         "SELECT * FROM platform_onboarding_draft WHERE id = :id FOR UPDATE";
 
     private static final String SQL_INSERT_ACTIVATED_SOCIETY = """
-        INSERT INTO society (id, slug, code, name, city, state, total_units, is_publicly_discoverable, is_verified, status)
-        VALUES (:id, :slug, :code, :name, :city, :state, :units, TRUE, TRUE, :st)
+        INSERT INTO society (id, slug, code, name, legal_name, category, address_line1, city, state, total_units, is_publicly_discoverable, is_verified, status, plan_code)
+        VALUES (:id, :slug, :code, :name, :legalName, :category, :addr1, :city, :state, :units, TRUE, TRUE, :st, :planCode)
         """;
 
     private static final String SQL_MARK_DRAFT_ACTIVATED =
         "UPDATE platform_onboarding_draft SET status = :st, created_society_id = :sid, updated_at = now() WHERE id = :id";
+
+    private static final String SQL_MARK_DRAFT_REJECTED =
+        "UPDATE platform_onboarding_draft SET status = :st, notes = COALESCE(:notes, notes), updated_at = now() WHERE id = :id";
+
+    private static final String SQL_FIND_USER_PERSON_ID =
+        "SELECT person_id FROM user_account WHERE id = :uid";
+
+    private static final String SQL_FIND_MEMBERSHIP_BY_ROLE =
+        "SELECT id FROM society_membership WHERE user_id = :uid AND society_id = :sid AND role = :role";
+
+    private static final String SQL_ACTIVATE_MEMBERSHIP =
+        "UPDATE society_membership SET status = :st, verified_at = COALESCE(verified_at, now()) WHERE id = :id";
+
+    private static final String SQL_INSERT_ADMIN_MEMBERSHIP = """
+        INSERT INTO society_membership (id, user_id, person_id, society_id, unit_id, role, is_household_admin, status, verified_at)
+        VALUES (:id, :uid, :pid, :sid, NULL, :role, FALSE, :st, now())
+        """;
+
+    private static final String SQL_FIND_SOCIETY_ADMINS = """
+        SELECT m.id AS membership_id, u.id AS user_id, COALESCE(p.full_name, u.phone_e164) AS full_name,
+               u.phone_e164, u.email, m.role, m.status, m.created_at
+        FROM society_membership m
+        JOIN user_account u ON u.id = m.user_id
+        LEFT JOIN person p ON p.id = u.person_id
+        WHERE m.society_id = :sid AND m.role IN (:roles)
+        ORDER BY m.created_at ASC
+        """;
+
+    private static final String SQL_UPDATE_SOCIETY_ADMIN_STATUS = """
+        UPDATE society_membership
+        SET status = :st
+        WHERE society_id = :sid AND user_id = :uid AND role IN (:roles)
+        """;
+
+    private static final String SQL_INSERT_TOWER_NODE = """
+        INSERT INTO society_node (id, society_id, node_type, name, code, sort_order)
+        VALUES (:id, :sid, 'TOWER', :name, :code, :ord)
+        ON CONFLICT (society_id, code) DO NOTHING
+        """;
+
+    private static final String SQL_INSERT_CHART_ACCOUNT = """
+        INSERT INTO chart_of_account (id, society_id, account_code, account_name, account_type, opening_balance, current_balance)
+        VALUES (:id, :sid, :acode, :aname, :atype, 0.00, 0.00)
+        ON CONFLICT (society_id, account_code) DO NOTHING
+        """;
+
+    private static final String SQL_FIND_CHART_ACCOUNT_ID =
+        "SELECT id FROM chart_of_account WHERE society_id = :sid AND account_code = :acode";
+
+    private static final String SQL_INSERT_CHARGE_HEAD = """
+        INSERT INTO charge_head (id, society_id, name, charge_type, calculation_method, default_amount, tax_applicable, gst_rate, sac_code, gl_income_account_id, description)
+        VALUES (:id, :sid, :name, 'RECURRING', :cmethod, :amt, FALSE, 0.00, '999599', :glid, :desc)
+        ON CONFLICT (society_id, name) DO NOTHING
+        """;
 
     private static final String SQL_FIND_ALL_SUPPORT_TICKETS =
         "SELECT * FROM platform_support_ticket ORDER BY created_at DESC";
@@ -165,7 +250,8 @@ public class PlatformRepository {
                 "openTicketStatus", SupportTicketStatus.OPEN.name(),
                 "inProgressTicketStatus", SupportTicketStatus.IN_PROGRESS.name(),
                 "escalatedTicketStatus", SupportTicketStatus.ESCALATED.name(),
-                "activatedStatus", OnboardingDraftStatus.ACTIVATED.name()
+                "activatedStatus", OnboardingDraftStatus.ACTIVATED.name(),
+                "rejectedStatus", OnboardingDraftStatus.REJECTED.name()
             ),
             ErrorCode.PLATFORM_DASHBOARD_ERROR.name(),
             "Unable to load platform dashboard metrics"
@@ -173,7 +259,38 @@ public class PlatformRepository {
     }
 
     public List<Map<String, Object>> findAllSocieties() {
-        return db.queryList(SQL_FIND_ALL_SOCIETIES, Map.of());
+        return db.queryList(SQL_FIND_ALL_SOCIETIES, Map.of("activeStatus", ApiConstants.STATUS_ACTIVE));
+    }
+
+    public Map<String, Object> findSocietyByIdOrThrow(UUID societyId) {
+        return db.queryOneOrThrow(
+            SQL_FIND_SOCIETY_BY_ID,
+            Map.of(PARAM_ID, societyId, "activeStatus", ApiConstants.STATUS_ACTIVE),
+            ErrorCode.SOCIETY_NOT_FOUND.name(),
+            "Society not found"
+        );
+    }
+
+    public Map<String, Object> updateSocietyDetails(
+            UUID societyId, String name, String legalName, String category, String addressLine1,
+            String city, String state, String pincode, Integer totalUnits, Boolean publiclyDiscoverable, String planCode) {
+        int updated = db.update(
+            SQL_UPDATE_SOCIETY_DETAILS,
+            DbSupport.params()
+                .addValue(PARAM_ID, societyId)
+                .addValue(ApiConstants.KEY_NAME, name)
+                .addValue("legalName", legalName)
+                .addValue(ApiConstants.KEY_CATEGORY, category)
+                .addValue("addr1", addressLine1)
+                .addValue("city", city)
+                .addValue("state", state)
+                .addValue("pincode", pincode)
+                .addValue("totalUnits", totalUnits)
+                .addValue("discoverable", publiclyDiscoverable)
+                .addValue("planCode", planCode)
+        );
+        DbSupport.requireUpdated(updated, ErrorCode.SOCIETY_NOT_FOUND.name(), "Society not found");
+        return findSocietyByIdOrThrow(societyId);
     }
 
     public void updateSocietyStatus(UUID societyId, String status) {
@@ -188,7 +305,7 @@ public class PlatformRepository {
             UUID id, String societyName, String societyType, String city, String state, String address,
             int towersCount, int approximateUnitCount, String primaryContactName, String primaryContactMobile,
             String primaryContactEmail, String initialAdminEmail, String launchMode, String defaultLanguage,
-            String enabledModuleTemplate, String notes) {
+            String enabledModuleTemplate, String notes, OnboardingDraftStatus status) {
         db.update(
             SQL_INSERT_ONBOARDING_DRAFT,
             DbSupport.params()
@@ -208,7 +325,7 @@ public class PlatformRepository {
                 .addValue("lang", defaultLanguage)
                 .addValue("tpl", enabledModuleTemplate)
                 .addValue(ApiConstants.KEY_NOTES, notes)
-                .addValue(PARAM_STATUS, OnboardingDraftStatus.READY_TO_ACTIVATE.name())
+                .addValue(PARAM_STATUS, status.name())
         );
         return findOnboardingDraftOrThrow(id, false);
     }
@@ -222,7 +339,9 @@ public class PlatformRepository {
         );
     }
 
-    public void insertActivatedSociety(UUID societyId, String slug, String name, Object city, Object state, Object totalUnits) {
+    public void insertActivatedSociety(
+            UUID societyId, String slug, String name, String category, String addressLine1,
+            Object city, Object state, Object totalUnits, String planCode) {
         db.update(
             SQL_INSERT_ACTIVATED_SOCIETY,
             DbSupport.params()
@@ -230,10 +349,14 @@ public class PlatformRepository {
                 .addValue("slug", slug)
                 .addValue("code", slug)
                 .addValue(ApiConstants.KEY_NAME, name)
+                .addValue("legalName", name)
+                .addValue(ApiConstants.KEY_CATEGORY, category)
+                .addValue("addr1", addressLine1)
                 .addValue("city", city)
                 .addValue("state", state)
                 .addValue("units", totalUnits)
                 .addValue(PARAM_STATUS, ApiConstants.STATUS_ACTIVE)
+                .addValue("planCode", planCode)
         );
     }
 
@@ -242,6 +365,131 @@ public class PlatformRepository {
             SQL_MARK_DRAFT_ACTIVATED,
             Map.of(PARAM_STATUS, OnboardingDraftStatus.ACTIVATED.name(), PARAM_SID, societyId, PARAM_ID, draftId)
         );
+    }
+
+    public void markDraftRejected(UUID draftId, String reason) {
+        db.update(
+            SQL_MARK_DRAFT_REJECTED,
+            DbSupport.params()
+                .addValue(PARAM_STATUS, OnboardingDraftStatus.REJECTED.name())
+                .addValue(ApiConstants.KEY_NOTES, reason)
+                .addValue(PARAM_ID, draftId)
+        );
+    }
+
+    public UUID upsertSocietyAdminMembership(UUID userId, UUID societyId, String role) {
+        var existing = db.queryList(
+            SQL_FIND_MEMBERSHIP_BY_ROLE,
+            Map.of(PARAM_UID, userId, PARAM_SID, societyId, PARAM_ROLE, role),
+            UUID.class
+        );
+        if (!existing.isEmpty()) {
+            UUID membershipId = existing.getFirst();
+            db.update(SQL_ACTIVATE_MEMBERSHIP, Map.of(PARAM_STATUS, ApiConstants.STATUS_ACTIVE, PARAM_ID, membershipId));
+            return membershipId;
+        }
+        UUID personId = db.queryObject(SQL_FIND_USER_PERSON_ID, Map.of(PARAM_UID, userId), UUID.class);
+        UUID membershipId = UUID.randomUUID();
+        db.update(
+            SQL_INSERT_ADMIN_MEMBERSHIP,
+            DbSupport.params()
+                .addValue(PARAM_ID, membershipId)
+                .addValue(PARAM_UID, userId)
+                .addValue("pid", personId)
+                .addValue(PARAM_SID, societyId)
+                .addValue(PARAM_ROLE, role)
+                .addValue(PARAM_STATUS, ApiConstants.STATUS_ACTIVE)
+        );
+        return membershipId;
+    }
+
+    public List<Map<String, Object>> findSocietyAdmins(UUID societyId, List<String> roles) {
+        return db.queryList(SQL_FIND_SOCIETY_ADMINS, Map.of(PARAM_SID, societyId, "roles", roles));
+    }
+
+    public int updateSocietyAdminStatus(UUID societyId, UUID userId, List<String> roles, String status) {
+        return db.update(
+            SQL_UPDATE_SOCIETY_ADMIN_STATUS,
+            Map.of(PARAM_SID, societyId, PARAM_UID, userId, "roles", roles, PARAM_STATUS, status)
+        );
+    }
+
+    public int seedDefaultTowers(UUID societyId, int rawTowersCount) {
+        int count = Math.clamp(rawTowersCount, 1, 10);
+        for (int i = 0; i < count; i++) {
+            char suffix = (char) ('A' + i);
+            db.update(
+                SQL_INSERT_TOWER_NODE,
+                Map.of(
+                    PARAM_ID, UUID.randomUUID(),
+                    PARAM_SID, societyId,
+                    ApiConstants.KEY_NAME, "Tower " + suffix,
+                    "code", "TWR-" + suffix,
+                    "ord", i + 1
+                )
+            );
+        }
+        return count;
+    }
+
+    public int seedDefaultChartAndChargeHeads(UUID societyId) {
+        List<List<String>> accounts = List.of(
+            List.of("1010", "Cash & Imprest on Hand", "ASSET"),
+            List.of("1020", "Society Current Bank Account", "ASSET"),
+            List.of("1100", "Member Maintenance Receivable", "ASSET"),
+            List.of("2010", "Security Deposits Payable", "LIABILITY"),
+            List.of("2100", "GST Output & TDS Payable", "LIABILITY"),
+            List.of("3000", "Society Sinking & General Reserve", "EQUITY"),
+            List.of("4010", "Monthly Maintenance Income", "INCOME"),
+            List.of("4020", "Facility & Amenity Revenue", "INCOME"),
+            List.of("5010", "Facility, Security & AMC Expenses", "EXPENSE")
+        );
+        for (var acct : accounts) {
+            db.update(
+                SQL_INSERT_CHART_ACCOUNT,
+                Map.of(
+                    PARAM_ID, UUID.randomUUID(),
+                    PARAM_SID, societyId,
+                    "acode", acct.get(0),
+                    "aname", acct.get(1),
+                    "atype", acct.get(2)
+                )
+            );
+        }
+        UUID incomeGlId = findChartAccountId(societyId, "4010");
+        UUID reserveGlId = findChartAccountId(societyId, "3000");
+        if (incomeGlId != null) {
+            db.update(
+                SQL_INSERT_CHARGE_HEAD,
+                DbSupport.params()
+                    .addValue(PARAM_ID, UUID.randomUUID())
+                    .addValue(PARAM_SID, societyId)
+                    .addValue(ApiConstants.KEY_NAME, "General Maintenance")
+                    .addValue("cmethod", "PER_SQ_FT")
+                    .addValue("amt", java.math.BigDecimal.valueOf(3500))
+                    .addValue("glid", incomeGlId)
+                    .addValue("desc", "Base monthly society maintenance")
+            );
+        }
+        if (reserveGlId != null) {
+            db.update(
+                SQL_INSERT_CHARGE_HEAD,
+                DbSupport.params()
+                    .addValue(PARAM_ID, UUID.randomUUID())
+                    .addValue(PARAM_SID, societyId)
+                    .addValue(ApiConstants.KEY_NAME, "Sinking Fund")
+                    .addValue("cmethod", "FLAT_PER_UNIT")
+                    .addValue("amt", java.math.BigDecimal.valueOf(800))
+                    .addValue("glid", reserveGlId)
+                    .addValue("desc", "Statutory building sinking reserve")
+            );
+        }
+        return accounts.size();
+    }
+
+    private UUID findChartAccountId(UUID societyId, String accountCode) {
+        var rows = db.queryList(SQL_FIND_CHART_ACCOUNT_ID, Map.of(PARAM_SID, societyId, "acode", accountCode), UUID.class);
+        return rows.isEmpty() ? null : rows.getFirst();
     }
 
     public List<Map<String, Object>> findAllSupportTickets() {

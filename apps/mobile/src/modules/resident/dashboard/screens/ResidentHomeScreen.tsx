@@ -17,6 +17,8 @@ import { getAppPlatform } from '../../../../shared/platform';
 import { useResidentDashboard } from '../hooks/useResidentDashboard';
 import { useResidentGreeting } from '../hooks/useResidentGreeting';
 import { useAuthSession } from '../../../../core/auth/useAuthSession';
+import { useFeatureFlags } from '../../../../core/featureFlags/featureFlags';
+import { AppAlert } from '../../../../ui/modal/AppAlert';
 import { createResidentDashboardPersonalization } from '../hooks/useResidentDashboardPersonalization';
 import { PriorityOverviewSheet } from '../components/PriorityOverviewSheet';
 import { ResidencePulseExpanded } from '../components/ResidencePulseExpanded';
@@ -60,6 +62,7 @@ export function ResidentHomeScreen({ navigation }: ResidentHomeScreenProps) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { session } = useAuthSession();
+  const { isEnabled, planCode } = useFeatureFlags();
   const { activeContext } = useActiveResidentHome();
   const greeting = useResidentGreeting(activeContext);
   const { canPerformAction, role } = useResidentRoleNavigation();
@@ -243,18 +246,47 @@ export function ResidentHomeScreen({ navigation }: ResidentHomeScreenProps) {
           } as HomeActivityItem;
         });
 
+  const showLockedModuleAlert = (moduleLabel: string) => {
+    AppAlert.alert(
+      'Feature Not Included',
+      `${moduleLabel} is not included in ${activeContext.societyName || 'your society'}'s current (${planCode}) plan. Contact your Society Admin or Product Owner to unlock it.`
+    );
+  };
+
   const handleAction = (actionId?: string) => {
-    if (actionId === 'act-pay') setUpiSheetVisible(true);
-    else if (actionId === 'act-complaint') navigation.navigate('CreateComplaintFromHome');
-    else if (actionId === 'act-amenity') openFacilities();
-    else if (actionId === 'act-documents') navigation.navigate('DocumentVaultHome');
-    else if (actionId === 'act-noc') navigation.navigate('NocRequestList');
+    if (actionId === 'act-pay') {
+      if (!isEnabled('maintenanceBilling')) { showLockedModuleAlert('Maintenance Billing'); return; }
+      setUpiSheetVisible(true);
+    }
+    else if (actionId === 'act-complaint') {
+      if (!isEnabled('complaints')) { showLockedModuleAlert('Helpdesk & Complaints'); return; }
+      navigation.navigate('CreateComplaintFromHome');
+    }
+    else if (actionId === 'act-amenity') {
+      if (!isEnabled('facilityBooking')) { showLockedModuleAlert('Clubhouse & Facility Booking'); return; }
+      openFacilities();
+    }
+    else if (actionId === 'act-documents') {
+      if (!isEnabled('documentVault')) { showLockedModuleAlert('Document Vault'); return; }
+      navigation.navigate('DocumentVaultHome');
+    }
+    else if (actionId === 'act-noc') {
+      if (!isEnabled('nocRequests')) { showLockedModuleAlert('NOC Requests'); return; }
+      navigation.navigate('NocRequestList');
+    }
     else if (actionId === 'act-passport') navigation.navigate('DigitalHomePassport', { unitId: activeContext?.unitId });
     else if (actionId === 'act-family') navigation.navigate('HouseholdOverview');
     else if (actionId === 'act-tenant') navigation.navigate('TenantManagement');
-    else if (actionId === 'act-notice') navigation.navigate('NoticeListFromHome');
-    else if (actionId === 'act-sos') navigation.navigate('EmergencySos');
+    else if (actionId === 'act-notice') {
+      if (!isEnabled('notices')) { showLockedModuleAlert('Notice Board'); return; }
+      navigation.navigate('NoticeListFromHome');
+    }
+    else if (actionId === 'act-sos') {
+      if (!isEnabled('residentEmergency')) { showLockedModuleAlert('Emergency SOS'); return; }
+      navigation.navigate('EmergencySos');
+    }
     else if (actionId === 'act-visitor') {
+      if (!isEnabled('visitorManagement')) { showLockedModuleAlert('Visitor & Gate Passes'); return; }
       if (waitingVisitor) setArrivalAlertVisible(true);
       else navigation.navigate('CreateVisitorFromHome');
     } else openComplaints();
@@ -328,13 +360,23 @@ export function ResidentHomeScreen({ navigation }: ResidentHomeScreenProps) {
             <ResidentQuickActions
               canManageBills={canPerformAction('maintenance')}
               hasUnpaidBill={billDue}
-              onInviteGuest={() => navigation.navigate('CreateVisitorFromHome')}
+              lockedModules={{
+                visitorManagement: !isEnabled('visitorManagement'),
+                maintenanceBilling: !isEnabled('maintenanceBilling'),
+                complaints: !isEnabled('complaints'),
+                facilityBooking: !isEnabled('facilityBooking'),
+              }}
+              onInviteGuest={() => handleAction('act-visitor')}
               onPayOrBilling={() => {
+                if (!isEnabled('maintenanceBilling')) {
+                  showLockedModuleAlert('Maintenance Billing');
+                  return;
+                }
                 if (billDue) setUpiSheetVisible(true);
                 else openBills();
               }}
-              onRaiseRequest={() => navigation.navigate('CreateComplaintFromHome')}
-              onBookFacility={openFacilities}
+              onRaiseRequest={() => handleAction('act-complaint')}
+              onBookFacility={() => handleAction('act-amenity')}
             />
           </Animated.View>
 
@@ -457,7 +499,7 @@ export function ResidentHomeScreen({ navigation }: ResidentHomeScreenProps) {
           }}
         />
 
-        <FloatingSosButton />
+        {isEnabled('residentEmergency') ? <FloatingSosButton /> : null}
       </View>
     </SocietyExperienceFrame>
   );

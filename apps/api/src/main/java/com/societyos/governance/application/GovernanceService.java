@@ -8,6 +8,8 @@ import com.societyos.shared.api.SocietyOsException;
 import com.societyos.shared.audit.AuditService;
 import com.societyos.shared.domain.AuditEnums.AuditAction;
 import com.societyos.shared.domain.CodeGenerator;
+import com.societyos.shared.domain.FeatureCatalog;
+import com.societyos.shared.featureflags.FeatureFlagService;
 import com.societyos.shared.security.ActorPrincipal;
 import com.societyos.shared.security.TenantContext;
 import org.springframework.stereotype.Service;
@@ -44,14 +46,21 @@ public class GovernanceService {
 
     private final GovernanceRepository repository;
     private final AuditService auditService;
+    private final FeatureFlagService featureFlagService;
 
-    public GovernanceService(GovernanceRepository repository, AuditService auditService) {
+    public GovernanceService(
+            GovernanceRepository repository,
+            AuditService auditService,
+            FeatureFlagService featureFlagService) {
         this.repository = repository;
         this.auditService = auditService;
+        this.featureFlagService = featureFlagService;
     }
 
     public List<Map<String, Object>> listMeetings() {
-        return repository.findMeetings(TenantContext.requireSocietyId());
+        UUID sid = TenantContext.requireSocietyId();
+        featureFlagService.requireEnabled(sid, FeatureCatalog.GOVERNANCE_POLLS.flagKey());
+        return repository.findMeetings(sid);
     }
 
     @Transactional(propagation = Propagation.REQUIRED, isolation = Isolation.READ_COMMITTED)
@@ -59,6 +68,7 @@ public class GovernanceService {
         TenantContext.requireAnyRole(ApiConstants.COMMITTEE_ROLES);
         ActorPrincipal actor = TenantContext.requireActor();
         UUID sid = TenantContext.requireSocietyId();
+        featureFlagService.requireEnabled(sid, FeatureCatalog.GOVERNANCE_POLLS.flagKey());
         Map<String, Object> payload = DbSupport.safeBody(body);
         Instant start = parseInstant(DbSupport.str(payload.get("scheduledStart")), Instant.now().plusSeconds(86400));
         Instant end = parseInstant(DbSupport.str(payload.get("scheduledEnd")), start.plusSeconds(7200));
@@ -98,6 +108,7 @@ public class GovernanceService {
 
     public List<Map<String, Object>> listResolutions() {
         UUID sid = TenantContext.requireSocietyId();
+        featureFlagService.requireEnabled(sid, FeatureCatalog.GOVERNANCE_POLLS.flagKey());
         List<Map<String, Object>> rows = repository.findResolutions(sid);
         Map<Object, List<Map<String, Object>>> talliesByRes = repository.findResolutionVoteTallies(sid).stream()
             .collect(Collectors.groupingBy(r -> r.get("subject_id")));
@@ -116,6 +127,7 @@ public class GovernanceService {
         TenantContext.requireAnyRole(ApiConstants.COMMITTEE_ROLES);
         ActorPrincipal actor = TenantContext.requireActor();
         UUID sid = TenantContext.requireSocietyId();
+        featureFlagService.requireEnabled(sid, FeatureCatalog.GOVERNANCE_POLLS.flagKey());
         Map<String, Object> payload = DbSupport.safeBody(body);
         return repository.insertResolution(
             UUID.randomUUID(),
@@ -134,6 +146,7 @@ public class GovernanceService {
     public Map<String, Object> castVote(String id, VoteSubjectType subjectType, Map<String, Object> body) {
         ActorPrincipal actor = TenantContext.requireActor();
         UUID sid = TenantContext.requireSocietyId();
+        featureFlagService.requireEnabled(sid, FeatureCatalog.GOVERNANCE_POLLS.flagKey());
         UUID subjectId = DbSupport.requireUuid(id, ApiConstants.KEY_ID);
         Map<String, Object> payload = DbSupport.safeBody(body);
         String choice = DbSupport.strOrDefault(
@@ -159,11 +172,15 @@ public class GovernanceService {
     }
 
     public List<Map<String, Object>> listPolls() {
-        return repository.findPolls(TenantContext.requireSocietyId());
+        UUID sid = TenantContext.requireSocietyId();
+        featureFlagService.requireEnabled(sid, FeatureCatalog.GOVERNANCE_POLLS.flagKey());
+        return repository.findPolls(sid);
     }
 
     public List<Map<String, Object>> listElections() {
-        return repository.findElections(TenantContext.requireSocietyId());
+        UUID sid = TenantContext.requireSocietyId();
+        featureFlagService.requireEnabled(sid, FeatureCatalog.GOVERNANCE_POLLS.flagKey());
+        return repository.findElections(sid);
     }
 
     @Transactional(propagation = Propagation.REQUIRED, isolation = Isolation.READ_COMMITTED)

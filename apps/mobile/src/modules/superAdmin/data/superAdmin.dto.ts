@@ -57,6 +57,7 @@ export interface FeatureFlagChangeRequestDto {
 }
 
 export interface SocietyFeatureFlagUpdateDto {
+  societyId?: string;
   flagKey: string;
   enabled: boolean;
   auditNote: string;

@@ -46,6 +46,28 @@ public class PlatformAndIntelligenceController {
         return ResponseEntity.ok(ApiResponse.ok(service.listPlatformSocieties(), ApiConstants.extractTraceId(request)));
     }
 
+    @PostMapping("/public/societies/register-request")
+    @Operation(summary = "Submit a public society onboarding request for Product Owner review")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> registerSocietyRequest(
+            @RequestBody Map<String, Object> body, HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+            .body(ApiResponse.ok(service.createPublicOnboardingRequest(body), ApiConstants.extractTraceId(request)));
+    }
+
+    @GetMapping({"/platform/societies/{societyId}", "/societies/{societyId}"})
+    @Operation(summary = "Get society details, admins, and active feature flags")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getPlatformSocietyDetail(
+            @PathVariable String societyId, HttpServletRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(service.getSocietyDetail(societyId), ApiConstants.extractTraceId(request)));
+    }
+
+    @PutMapping({"/platform/societies/{societyId}", "/societies/{societyId}"})
+    @Operation(summary = "Update society profile metadata and plan configuration")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> updatePlatformSociety(
+            @PathVariable String societyId, @RequestBody Map<String, Object> body, HttpServletRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(service.updateSociety(societyId, body), ApiConstants.extractTraceId(request)));
+    }
+
     @PostMapping("/platform/societies/{societyId}/status")
     @Operation(summary = "Activate or suspend society tenant")
     public ResponseEntity<ApiResponse<Map<String, Object>>> updateSocietyStatus(
@@ -53,10 +75,63 @@ public class PlatformAndIntelligenceController {
         return ResponseEntity.ok(ApiResponse.ok(service.updateSocietyStatus(societyId, body), ApiConstants.extractTraceId(request)));
     }
 
+    @GetMapping("/platform/societies/{societyId}/admins")
+    @Operation(summary = "List committee admins and treasurers for a society")
+    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> listSocietyAdmins(
+            @PathVariable String societyId, HttpServletRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(service.listSocietyAdmins(societyId), ApiConstants.extractTraceId(request)));
+    }
+
+    @PostMapping("/platform/societies/{societyId}/admins")
+    @Operation(summary = "Assign or invite a society administrator or treasurer")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> inviteSocietyAdmin(
+            @PathVariable String societyId, @RequestBody Map<String, Object> body, HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+            .body(ApiResponse.ok(service.inviteSocietyAdmin(societyId, body), ApiConstants.extractTraceId(request)));
+    }
+
+    @PostMapping("/platform/societies/{societyId}/admins/{userId}/status")
+    @Operation(summary = "Update society administrator membership status")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> updateSocietyAdminStatus(
+            @PathVariable String societyId,
+            @PathVariable String userId,
+            @RequestBody Map<String, Object> body,
+            HttpServletRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(service.updateSocietyAdminStatus(societyId, userId, body), ApiConstants.extractTraceId(request)));
+    }
+
+    @GetMapping("/platform/societies/{societyId}/features")
+    @Operation(summary = "List effective feature flags for a specific society")
+    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> listSocietyFeatures(
+            @PathVariable String societyId, HttpServletRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(service.listSocietyFeatures(societyId), ApiConstants.extractTraceId(request)));
+    }
+
+    @GetMapping("/platform/societies/{societyId}/entitlements")
+    @Operation(summary = "Get canonical feature entitlements (enabled vs missing) for a society")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getSocietyEntitlements(
+            @PathVariable String societyId, HttpServletRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(service.getSocietyEntitlements(societyId), ApiConstants.extractTraceId(request)));
+    }
+
+    @PutMapping("/platform/societies/{societyId}/features")
+    @Operation(summary = "Toggle module feature or apply a package template for a society")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> updateSocietyFeatures(
+            @PathVariable String societyId, @RequestBody Map<String, Object> body, HttpServletRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(service.updateSocietyFeatures(societyId, body), ApiConstants.extractTraceId(request)));
+    }
+
     @GetMapping("/platform/onboarding-drafts")
     @Operation(summary = "List new society onboarding drafts")
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> listOnboardingDrafts(HttpServletRequest request) {
         return ResponseEntity.ok(ApiResponse.ok(service.listOnboardingDrafts(), ApiConstants.extractTraceId(request)));
+    }
+
+    @GetMapping("/platform/onboarding-drafts/{draftId}")
+    @Operation(summary = "Get single society onboarding draft details")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getOnboardingDraft(
+            @PathVariable String draftId, HttpServletRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(service.getOnboardingDraft(draftId), ApiConstants.extractTraceId(request)));
     }
 
     @PostMapping("/platform/onboarding-drafts")
@@ -68,10 +143,19 @@ public class PlatformAndIntelligenceController {
     }
 
     @PostMapping("/platform/onboarding-drafts/{draftId}/activate")
-    @Operation(summary = "Provision live society tenant from an onboarding draft")
+    @Operation(summary = "Provision live society tenant, initial admin, towers, and accounts from draft")
     public ResponseEntity<ApiResponse<Map<String, Object>>> activateDraft(
             @PathVariable String draftId, HttpServletRequest request) {
         return ResponseEntity.ok(ApiResponse.ok(service.activateDraft(draftId), ApiConstants.extractTraceId(request)));
+    }
+
+    @PostMapping("/platform/onboarding-drafts/{draftId}/reject")
+    @Operation(summary = "Reject a pending society onboarding request")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> rejectDraft(
+            @PathVariable String draftId,
+            @RequestBody(required = false) Map<String, Object> body,
+            HttpServletRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(service.rejectDraft(draftId, body), ApiConstants.extractTraceId(request)));
     }
 
     @GetMapping({"/platform/feature-flags", "/platform/commercial-controls"})

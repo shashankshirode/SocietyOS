@@ -209,7 +209,8 @@ public class AuthService {
 
     public Map<String, Object> getCurrentIdentity() {
         ActorPrincipal actor = TenantContext.requireActor();
-        return Map.of(ApiConstants.KEY_SUCCESS, true, "identity", toSessionMap(actor, null, null));
+        var memberships = authRepository.listActiveMemberships(actor.userId());
+        return Map.of(ApiConstants.KEY_SUCCESS, true, "identity", toSessionMap(actor, memberships, null, null, Instant.now().plusSeconds(jwtTokenService.getAccessTtlSeconds())));
     }
 
     @Transactional(propagation = Propagation.REQUIRED, isolation = Isolation.READ_COMMITTED)
@@ -364,7 +365,7 @@ public class AuthService {
             gateName,
             shiftLabel
         );
-        return toSessionMap(actor, accessToken, refreshToken, accessExp);
+        return toSessionMap(actor, memberships, accessToken, refreshToken, accessExp);
     }
 
     private Map<String, Object> selectPreferredMembership(
@@ -408,16 +409,18 @@ public class AuthService {
         return "rt_" + TOKEN_ENCODER.encodeToString(entropy);
     }
 
-    private Map<String, Object> toSessionMap(ActorPrincipal actor, String accessToken, String refreshToken) {
-        return toSessionMap(actor, accessToken, refreshToken, Instant.now().plusSeconds(jwtTokenService.getAccessTtlSeconds()));
-    }
-
-    private Map<String, Object> toSessionMap(ActorPrincipal actor, String accessToken, String refreshToken, Instant expiresAt) {
+    private Map<String, Object> toSessionMap(
+            ActorPrincipal actor,
+            List<Map<String, Object>> memberships,
+            String accessToken,
+            String refreshToken,
+            Instant expiresAt) {
         Map<String, Object> s = new LinkedHashMap<>();
         s.put(ApiConstants.KEY_USER_ID, actor.userId().toString());
         s.put(ApiConstants.KEY_NAME, actor.fullName());
         s.put(ApiConstants.KEY_ROLE, actor.activeRole());
         s.put("availableRoles", actor.availableRoles());
+        s.put("memberships", formatMemberships(memberships));
         s.put("isHouseholdAdmin", actor.householdAdmin());
         s.put("isPlatformAdmin", actor.platformAdmin());
         if (actor.societyId() != null) {
@@ -447,5 +450,22 @@ public class AuthService {
         s.put("expiresAt", expiresAt.toString());
         s.put("isMockSession", false);
         return s;
+    }
+
+    private List<Map<String, Object>> formatMemberships(List<Map<String, Object>> memberships) {
+        if (memberships == null || memberships.isEmpty()) {
+            return List.of();
+        }
+        return memberships.stream().map(m -> {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put(ApiConstants.KEY_SOCIETY_ID, DbSupport.str(m.get(ApiConstants.COL_SOCIETY_ID)));
+            item.put("societyCode", DbSupport.str(m.get("society_code")));
+            item.put("societyName", DbSupport.str(m.get("society_name")));
+            item.put(ApiConstants.KEY_UNIT_ID, DbSupport.str(m.get(ApiConstants.COL_UNIT_ID)));
+            item.put(ApiConstants.KEY_UNIT_LABEL, DbSupport.str(m.get(AuthRepository.unitLabelCol())));
+            item.put(ApiConstants.KEY_ROLE, DbSupport.str(m.get(ApiConstants.KEY_ROLE)));
+            item.put("isHouseholdAdmin", DbSupport.boolVal(m.get("is_household_admin"), false));
+            return item;
+        }).toList();
     }
 }

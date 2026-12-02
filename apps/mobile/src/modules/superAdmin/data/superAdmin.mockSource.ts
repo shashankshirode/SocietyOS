@@ -103,6 +103,10 @@ export const superAdminMockSource = {
         await delay();
         return ok({ ...getRequiredItem(mockOnboardingDrafts, 0, "superAdmin.mockSource.ts"), id: `onb-${Date.now()}`, status: 'DRAFT' });
     },
+    activateOnboardingDraft: async (draftId: string): Promise<RepositoryResult<{ activated: boolean; societyId: string }>> => {
+        await delay();
+        return ok({ activated: true, societyId: `soc-${draftId}` });
+    },
     getHierarchyTemplates: async (): Promise<RepositoryResult<HierarchyTemplate[]>> => {
         await delay();
         return ok([...mockHierarchyTemplates]);

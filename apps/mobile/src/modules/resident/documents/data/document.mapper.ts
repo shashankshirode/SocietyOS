@@ -18,7 +18,15 @@ export function mapDocumentDtoToDomain(dto: DocumentDto): DocumentInfo {
         sensitivity: dto.sensitivity ?? 'RESIDENT_ONLY',
         ...includeWhenPresent("description", dto.description),
         ...includeWhenPresent("rejectionReason", dto.rejectionReason),
-        ...includeWhenPresent("isSocietyDoc", dto.isSocietyDoc)
+        ...includeWhenPresent("isSocietyDoc", dto.isSocietyDoc),
+        ...includeWhenPresent("verificationStatus", dto.verificationStatus),
+        ...includeWhenPresent("verificationFlag", dto.verificationFlag),
+        ...includeWhenPresent("verificationScore", dto.verificationScore),
+        ...includeWhenPresent("verificationSummary", dto.verificationSummary),
+        ...includeWhenPresent("verificationCheckedAt", dto.verificationCheckedAt),
+        ...includeWhenPresent("uploadedOnBehalf", dto.uploadedOnBehalf),
+        ...includeWhenPresent("isEncrypted", dto.isEncrypted),
+        ...includeWhenPresent("encryptionVersion", dto.encryptionVersion),
     };
 }
 export function mapDocumentAccessLogDtoToDomain(dto: DocumentAccessLogDto): DocumentAccessLog {

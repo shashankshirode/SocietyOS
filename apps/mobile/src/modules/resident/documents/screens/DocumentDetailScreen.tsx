@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { ScrollView, Share, Text, View, Pressable } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -27,6 +28,22 @@ import { styles } from "../styles/screens/DocumentDetailScreen.styles";
 import { useMessages as useGeneratedUiMessages } from "../../../../messages/useMessages";
 import { formatUiLiteral } from "../../../../shared/localization/formatUiLiteral";
 import { getActiveUiLiteral } from "../../../../shared/localization/activeUiLiteral";
+import { DocumentsApiSource } from "../data/documents.apiSource";
+import { runtimePolicy } from "../../../../core/config/runtimePolicy";
+
+const documentsApiSource = new DocumentsApiSource();
+
+function badgeTypeForVerification(status: string): 'success' | 'warning' | 'danger' | 'info' | 'neutral' {
+    switch (status.toUpperCase()) {
+        case 'VERIFIED': return 'success';
+        case 'REJECTED': return 'danger';
+        case 'FLAGGED':
+        case 'PENDING_VERIFICATION':
+        case 'SCANNING': return 'warning';
+        default: return 'neutral';
+    }
+}
+
 export function DocumentDetailScreen({ navigation, route }: DocumentDetailScreenProps) {
     const localizedUiText = useGeneratedUiMessages().uiLiterals;
     const { documentId } = route.params;
@@ -34,6 +51,7 @@ export function DocumentDetailScreen({ navigation, route }: DocumentDetailScreen
     const { user } = usePermission();
     const { activeContext } = useActiveResidentHome();
     const { submit: recordAccess, isSubmitting: isRecordingAccess } = useRecordDocumentAccess();
+    const [verifying, setVerifying] = useState(false);
     if (isLoading) {
         return (<SafeAreaView style={styles.safeArea} edges={[]}>
         <AppHeader title={localizedUiText.m_791d38f503ad} showBack onBack={() => navigation.goBack()}/>
@@ -52,8 +70,27 @@ export function DocumentDetailScreen({ navigation, route }: DocumentDetailScreen
         <ErrorState message={localizedUiText.m_b1f090de7d64} onRetry={refetch}/>
       </SafeAreaView>);
     }
-    const isRejected = doc.status === 'REJECTED';
+    const isRejected = doc.status === 'REJECTED' || doc.verificationStatus === 'REJECTED';
+    const isFlagged = doc.verificationStatus === 'FLAGGED';
     const isRequired = doc.status === 'REQUIRED';
+    const verificationStatusLabel = (doc.verificationStatus ?? doc.status ?? 'PENDING_VERIFICATION').replaceAll('_', ' ');
+    const verificationFlagLabel = (doc.verificationFlag ?? 'BACKGROUND_CHECK_PENDING').replaceAll('_', ' ');
+    const handleVerifyNow = async () => {
+        if (!runtimePolicy.isApiMode() || verifying) {
+            refetch();
+            return;
+        }
+        setVerifying(true);
+        try {
+            await documentsApiSource.verifyDocumentNow(doc.id);
+            await refetch();
+            AppAlert.alert('Background Check Complete', 'Document verification status has been refreshed.');
+        } catch (err) {
+            AppAlert.alert('Verification Error', err instanceof Error ? err.message : 'Unable to verify document right now.');
+        } finally {
+            setVerifying(false);
+        }
+    };
     const isRestricted = doc.sensitivity === 'RESTRICTED' || doc.sensitivity === 'COMMITTEE_ONLY';
     const canView = canViewDocument(user?.roles, doc);
     const canDownload = canDownloadDocument(user?.roles, doc);
@@ -115,15 +152,22 @@ export function DocumentDetailScreen({ navigation, route }: DocumentDetailScreen
               <View style={styles.categoryBadge}>
                 <Text style={styles.categoryText}>{getDocumentCategoryLabel(doc.category)}</Text>
               </View>
-              <StatusBadge label={doc.status.replace('_', ' ')} type={getDocumentStatusBadgeType(doc.status)}/>
+              <StatusBadge label={verificationStatusLabel} type={badgeTypeForVerification(doc.verificationStatus ?? doc.status)}/>
             </View>
 
             <Text style={styles.docTitle}>{doc.title}</Text>
             {doc.description ? <Text style={styles.docDesc}>{doc.description}</Text> : null}
+            {isFlagged && doc.verificationSummary ? (
+              <WarningBanner message={doc.verificationSummary} type="warning" style={styles.bannerMargin}/>
+            ) : null}
             
             <View style={styles.borderDivider}/>
 
             <InfoRow label={localizedUiText.m_2f2a95ec93b2} value={doc.id}/>
+            <InfoRow label="Verification Flag" value={`${verificationFlagLabel}${typeof doc.verificationScore === 'number' && doc.verificationScore > 0 ? ` (${doc.verificationScore}/100)` : ''}`}/>
+            {doc.verificationSummary ? <InfoRow label="Scanner Summary" value={doc.verificationSummary}/> : null}
+            <InfoRow label="Security Shield" value={doc.isEncrypted === false ? 'Standard Storage' : '4-Layer Encrypted (ChaCha20 + AES-256-GCM + HMAC-512)'}/>
+            {doc.uploadedOnBehalf ? <InfoRow label="Submission Source" value="Uploaded by Society Admin on behalf"/> : null}
             <InfoRow label={localizedUiText.m_a3ccbc747b7b} value={getDocumentSensitivityLabel(doc.sensitivity)}/>
             <InfoRow label={localizedUiText.m_f1f2c2e3ae25} value={`${doc.fileType.toUpperCase()} / ${doc.fileSize}`}/>
             {doc.uploadedBy ? <InfoRow label={localizedUiText.m_353db12ae47d} value={doc.uploadedBy}/> : null}
@@ -156,6 +200,8 @@ export function DocumentDetailScreen({ navigation, route }: DocumentDetailScreen
 
         {!isRequired && (<Animated.View entering={FadeInDown.delay(200).duration(450)} style={styles.actionsContainer}>
             <AppButton title={localizedUiText.m_9f8e8669eaf6} onPress={() => void handleDownload()} variant="primary" disabled={!canDownload || isRecordingAccess} loading={isRecordingAccess}/>
+
+            <AppButton title="Run Background Verification Check" onPress={() => void handleVerifyNow()} variant="secondary" fullWidth loading={verifying} style={styles.shareBtn}/>
 
             <AppButton title={localizedUiText.m_18566f20d7d3} onPress={() => void handleShare()} variant="secondary" fullWidth disabled={isRestricted || isRecordingAccess} style={styles.shareBtn}/>
 

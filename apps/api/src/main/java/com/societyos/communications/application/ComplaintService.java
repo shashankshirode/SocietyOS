@@ -8,8 +8,10 @@ import com.societyos.shared.api.ApiConstants;
 import com.societyos.shared.api.DbSupport;
 import com.societyos.shared.domain.CodeGenerator;
 import com.societyos.shared.domain.ErrorCode;
+import com.societyos.shared.domain.FeatureCatalog;
 import com.societyos.shared.domain.NotificationEnums.NotificationCategory;
 import com.societyos.shared.domain.NotificationEnums.NotificationPriority;
+import com.societyos.shared.featureflags.FeatureFlagService;
 import com.societyos.shared.notifications.NotificationService;
 import com.societyos.shared.security.ActorPrincipal;
 import com.societyos.shared.security.TenantContext;
@@ -47,15 +49,21 @@ public class ComplaintService {
 
     private final ComplaintRepository repository;
     private final NotificationService notificationService;
+    private final FeatureFlagService featureFlagService;
 
-    public ComplaintService(ComplaintRepository repository, NotificationService notificationService) {
+    public ComplaintService(
+            ComplaintRepository repository,
+            NotificationService notificationService,
+            FeatureFlagService featureFlagService) {
         this.repository = repository;
         this.notificationService = notificationService;
+        this.featureFlagService = featureFlagService;
     }
 
     public List<Map<String, Object>> listComplaints() {
         ActorPrincipal actor = TenantContext.requireActor();
         UUID sid = TenantContext.requireSocietyId();
+        featureFlagService.requireEnabled(sid, FeatureCatalog.COMPLAINTS_HELPDESK.flagKey());
         boolean isStaff = actor.hasAnyRole(COMPLAINT_STAFF_ROLES);
         return repository.findComplaints(sid, isStaff ? null : actor.unitId()).stream()
             .map(repository::mapComplaint)
@@ -65,6 +73,7 @@ public class ComplaintService {
     public Map<String, Object> getComplaint(String complaintId) {
         ActorPrincipal actor = TenantContext.requireActor();
         UUID sid = TenantContext.requireSocietyId();
+        featureFlagService.requireEnabled(sid, FeatureCatalog.COMPLAINTS_HELPDESK.flagKey());
         UUID id = DbSupport.requireUuid(complaintId, PARAM_COMPLAINT_ID);
         Map<String, Object> complaint = repository.requireAuthorizedComplaint(
             actor, sid, id, actor.hasAnyRole(COMPLAINT_STAFF_ROLES), false
@@ -119,6 +128,7 @@ public class ComplaintService {
     public Map<String, Object> createComplaint(Map<String, Object> body) {
         ActorPrincipal actor = TenantContext.requireActor();
         UUID sid = TenantContext.requireSocietyId();
+        featureFlagService.requireEnabled(sid, FeatureCatalog.COMPLAINTS_HELPDESK.flagKey());
         Map<String, Object> payload = DbSupport.safeBody(body);
         UUID id = UUID.randomUUID();
         String ticketNo = CodeGenerator.nextReference(CodeGenerator.CodePrefix.CMP);

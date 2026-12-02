@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -192,17 +193,41 @@ public class ComplaintsNoticesDocsController {
     }
 
     @GetMapping("/documents")
-    @Operation(summary = "List document vault entries accessible to actor")
+    @Operation(summary = "List document vault entries accessible to actor (with verification status flags)")
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> listDocuments(HttpServletRequest request) {
         return ResponseEntity.ok(ApiResponse.ok(documentService.listDocuments(), ApiConstants.extractTraceId(request)));
     }
 
+    @GetMapping("/admin/documents/verification")
+    @Operation(summary = "List society document background verification queue for Society Admin")
+    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> listVerificationQueue(
+            @RequestParam(required = false) String status, HttpServletRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(documentService.listVerificationQueue(status), ApiConstants.extractTraceId(request)));
+    }
+
     @PostMapping("/documents")
-    @Operation(summary = "Upload and SHA-256 hash a document into Society Vault")
+    @Operation(summary = "Encrypt (multi-layer), SHA-256 hash, upload & trigger background verification checks")
     public ResponseEntity<ApiResponse<Map<String, Object>>> uploadDocument(
             @RequestBody Map<String, Object> body, HttpServletRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
             .body(ApiResponse.ok(documentService.uploadDocument(body), ApiConstants.extractTraceId(request)));
+    }
+
+    @PostMapping("/documents/{documentId}/verify")
+    @Operation(summary = "Run background-style structural & security verification checks synchronously on demand")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> verifyDocumentNow(
+            @PathVariable String documentId, HttpServletRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(documentService.verifyDocumentNow(documentId), ApiConstants.extractTraceId(request)));
+    }
+
+    @GetMapping("/documents/{documentId}/download")
+    @Operation(summary = "Decrypt multi-layer envelope & download authorized document bytes")
+    public ResponseEntity<byte[]> downloadDocument(@PathVariable String documentId) {
+        var file = documentService.downloadDecryptedDocument(documentId);
+        return ResponseEntity.ok()
+            .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + file.fileName() + "\"")
+            .contentType(file.mediaType())
+            .body(file.bytes());
     }
 
     @GetMapping("/documents/{documentId}/versions")

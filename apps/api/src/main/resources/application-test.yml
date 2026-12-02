@@ -1,0 +1,10 @@
+societyos:
+  security:
+    dev-auth-enabled: false
+
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true

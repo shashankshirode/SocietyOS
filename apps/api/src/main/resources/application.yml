@@ -1,0 +1,72 @@
+spring:
+  application:
+    name: society-os-api
+  threads:
+    virtual:
+      enabled: true
+  profiles:
+    active: local
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/societyos}
+    username: ${DB_USERNAME:societyos}
+    password: ${DB_PASSWORD:societyos}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+      minimum-idle: 2
+      connection-timeout: 30000
+      idle-timeout: 600000
+      max-lifetime: 1800000
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: false
+        jdbc:
+          batch_size: 25
+        order_inserts: true
+        order_updates: true
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+  jackson:
+    default-property-inclusion: always
+    serialization:
+      write-dates-as-timestamps: false
+
+server:
+  port: 8080
+  servlet:
+    context-path: /
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+      base-path: /internal/actuator
+  endpoint:
+    health:
+      show-details: when-authorized
+
+logging:
+  level:
+    com.societyos: INFO
+    org.springframework.security: INFO
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} [%thread] [%X{traceId}] %-5level %logger{36} - %msg%n"
+
+societyos:
+  security:
+    dev-auth-enabled: false
+    jwt-secret: ${JWT_SECRET:}
+    access-ttl-seconds: ${JWT_ACCESS_TTL_SECONDS:43200}
+  storage:
+    dir: ${SOCIETYOS_STORAGE_DIR:./data/societyos-objects}
+  api:
+    max-page-size: 50
+    default-page-size: 20

@@ -45,9 +45,19 @@ async function requestJson<T>(path: string, init: RequestInit = {}): Promise<T> 
     headers,
   });
 
-  const payload = (await response.json()) as ApiEnvelope<T>;
-  if (!response.ok || !payload.success) {
-    const message = payload.error?.message ?? `Request failed (${response.status})`;
+  const rawText = await response.text();
+  let payload: ApiEnvelope<T> | null = null;
+  if (rawText) {
+    try {
+      payload = JSON.parse(rawText) as ApiEnvelope<T>;
+    } catch {
+      payload = null;
+    }
+  }
+  if (!response.ok || !payload?.success) {
+    const message =
+      payload?.error?.message ??
+      (rawText && rawText.length < 240 ? rawText : `Request failed (${response.status})`);
     throw new Error(message);
   }
   return payload.data;

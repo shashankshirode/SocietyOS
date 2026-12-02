@@ -12,6 +12,7 @@ societyos:
   security:
     dev-auth-enabled: true
     jwt-secret: ${JWT_SECRET:societyos-dev-local-hmac-secret-2026-change-in-production-32bytes}
+    master-key: ${MASTER_ENCRYPTION_KEY:societyos-dev-local-multi-layer-crypto-key-2026-change-in-prod}
 
 logging:
   level:
@@ -20,7 +21,13 @@ logging:
 
 cors:
   allowed-origins:
+    - "http://localhost:5173"
+    - "http://127.0.0.1:5173"
+    - "http://localhost:4173"
+    - "http://localhost:3000"
     - "http://localhost:8081"
     - "http://localhost:19000"
     - "http://localhost:19006"
     - "exp://localhost:8081"
+    - "http://192.168.*:*"
+    - "exp://192.168.*:*"

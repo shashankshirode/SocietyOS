@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, StyleSheet, ViewStyle } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import QRCode from 'react-native-qrcode-svg';
 import { SafeText } from '../../shared/components/SafeText';
 import { useAppTheme } from '../../shared/theme/useAppTheme';
 import type { Absent } from "../../shared/types/absence.types";
@@ -35,9 +36,13 @@ export function QrPassCard({ passCode, referenceNumber, validityLabel, gateOrVen
       </View>
 
       <View style={[styles.qrContainer, { backgroundColor: '#FFFFFF' }]}>
-        
         <View style={styles.qrGrid}>
-          <Ionicons name="qr-code" size={130} color="#0F172A"/>
+          <QRCode
+            value={`societyos://pass/${passCode}/${referenceNumber}`}
+            size={132}
+            backgroundColor="#FFFFFF"
+            color="#0F172A"
+          />
         </View>
         <SafeText variant="tiny" style={{ color: '#64748B', fontWeight: '600', marginTop: 4 }}>
           Scan at turnstile / entry gate

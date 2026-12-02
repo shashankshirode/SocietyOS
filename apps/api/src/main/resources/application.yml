@@ -1,6 +1,9 @@
 spring:
   application:
     name: society-os-api
+  threads:
+    virtual:
+      enabled: true
   profiles:
     active: local
   datasource:
@@ -15,12 +18,12 @@ spring:
       idle-timeout: 600000
       max-lifetime: 1800000
   jpa:
+    open-in-view: false
     hibernate:
       ddl-auto: validate
     show-sql: false
     properties:
       hibernate:
-        dialect: org.hibernate.dialect.PostgreSQLDialect
         format_sql: false
         jdbc:
           batch_size: 25
@@ -60,6 +63,10 @@ logging:
 societyos:
   security:
     dev-auth-enabled: false
+    jwt-secret: ${JWT_SECRET:}
+    access-ttl-seconds: ${JWT_ACCESS_TTL_SECONDS:43200}
+  storage:
+    dir: ${SOCIETYOS_STORAGE_DIR:./data/societyos-objects}
   api:
     max-page-size: 50
     default-page-size: 20

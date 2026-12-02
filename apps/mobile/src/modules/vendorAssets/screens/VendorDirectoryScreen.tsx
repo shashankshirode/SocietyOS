@@ -1,59 +1,53 @@
-import { useState } from "react";
-import { Text, View, ScrollView } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { ScreenContainer } from "../../../shared/layouts/ScreenContainer";
-import { ResponsivePageHeader } from "../../../shared/layouts/ResponsivePageHeader";
-import { useAppTheme } from "../../../shared/theme/useAppTheme";
-import { AppButton } from "../../../shared/components/AppButton";
-import { AppCard } from "../../../shared/cards/AppCard";
-import { StatusBadge } from "../../../shared/components/StatusBadge";
-import { DataRow } from "../../../shared/dataDisplay/DataRow";
-import { useVendorDirectory } from "../hooks/useVendorDirectory";
-import { styles, createTextColorStyle, createTextColorStyle2, createTextColorStyle3, createTextColorStyle4, createTextColorStyle5, createTextColorStyle6 } from "../styles/screens/VendorDirectoryScreen.styles";
-import { useMessages as useGeneratedUiMessages } from "../../../messages/useMessages";
+import React from 'react';
+import { apiClient } from '../../../core/api/apiClient';
+import { WorkflowWorkspaceScreen, type WorkflowRecord } from '../../../ui/patterns/WorkflowWorkspaceScreen';
+import { useVendorDirectory } from '../hooks/useVendorDirectory';
+
 export function VendorDirectoryScreen({ navigation }: {
-    navigation: {
-        navigate: (route: string, params?: JsonObject) => void;
-        goBack: () => void;
-    };
+  navigation: {
+    navigate: (route: string, params?: JsonObject) => void;
+    goBack: () => void;
+  };
 }) {
-    const localizedUiText = useGeneratedUiMessages().uiLiterals;
-    const { colors } = useAppTheme();
-    const { submit, isSubmitting } = useVendorDirectory();
-    const [success, setSuccess] = useState(false);
-    const handleAction = async () => {
-        await submit({ id: 'mock-action-trigger' });
-        setSuccess(true);
-    };
-    return (<ScreenContainer>
-      <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
-        <ResponsivePageHeader title={localizedUiText.m_16e6b67cc43f} onBack={() => navigation.goBack()}/>
-        <ScrollView contentContainerStyle={styles.content}>
-          <AppCard style={styles.appCardMarginBottom}>
-            <Text style={[styles.title, createTextColorStyle2(colors.textPrimary)]}>{localizedUiText.m_25f36163b95a}</Text>
-            <Text style={[styles.desc, createTextColorStyle3(colors.textSecondary)]}>{localizedUiText.m_769932e37b3c}</Text>
-            <StatusBadge status="COMPLIANT" label={localizedUiText.m_f4c3461edb4b}/>
-          </AppCard>
+  const { submit } = useVendorDirectory();
+  const loadLiveRecords = async (): Promise<readonly WorkflowRecord[]> => {
+    try {
+      const res = await apiClient.get<ReadonlyArray<Record<string, string | number | undefined>>>('/vendor-ops/vendors');
+      const items = Array.isArray(res) ? res : [];
+      return items.slice(0, 8).map((item, idx) => ({
+        id: String(item.id ?? idx),
+        title: String(item.title ?? item.name ?? item.fullName ?? item.flatNumber ?? item.unitNumber ?? 'Vendor Directory Entry'),
+        subtitle: String(item.description ?? item.subtitle ?? item.status ?? item.category ?? 'Synced with SocietyOS'),
+        status: String(item.status ?? 'ACTIVE'),
+      }));
+    } catch {
+      return [];
+    }
+  };
 
-          <AppCard style={styles.appCardMarginBottom2}>
-            <Text style={[styles.sectionTitle, createTextColorStyle4(colors.textPrimary)]}>{localizedUiText.m_1a3171e93781}</Text>
-            <DataRow label={localizedUiText.m_29894a6ccc25} value="VENDOR_DIRECTORY"/>
-            <DataRow label={localizedUiText.m_6d5c369331cb} value="useVendorDirectory"/>
-            <DataRow label={localizedUiText.m_150f3e5e3c03} value="Search vendors by service, status and AMC expiry"/>
-          </AppCard>
-
-          <AppCard style={styles.appCardMarginBottom3}>
-            <Text style={[styles.sectionTitle, createTextColorStyle5(colors.textPrimary)]}>{localizedUiText.m_91140c8d1cad}</Text>
-            {success ? (<View style={styles.successBox}>
-                <Text style={createTextColorStyle(colors.success)}>{localizedUiText.m_16df3cae6505}</Text>
-                <AppButton title={localizedUiText.m_daee7606b339} onPress={() => setSuccess(false)}/>
-              </View>) : (<View>
-                <Text style={[styles.actionText, createTextColorStyle6(colors.textPrimary)]}>{localizedUiText.m_306563c1e7e1}</Text>
-                <AppButton title={localizedUiText.m_bb791fe68da8} onPress={handleAction} loading={isSubmitting}/>
-              </View>)}
-          </AppCard>
-        </ScrollView>
-      </SafeAreaView>
-    </ScreenContainer>);
+  return (
+    <WorkflowWorkspaceScreen
+      title="Vendor Directory"
+      subtitle="Manage and sync vendor directory records directly with your live SocietyOS ledger."
+      badgeLabel="ASSET & VENDOR"
+      workflowCode="VENDOR_DIREC"
+      icon="construct-outline"
+      accentColors={['#1E40AF', '#3B82F6']}
+      fields={[
+        { key: 'category', label: 'Asset / Vendor Scope', options: ['ELEVATOR_AMC', 'DG_SET', 'FIRE_SAFETY', 'HOUSEKEEPING', 'SECURITY'], required: true },
+        { key: 'entityName', label: 'Vendor or Asset Name', placeholder: 'e.g., Schindler Lift #2 / Apex Facility Services', required: true },
+        { key: 'referenceCode', label: 'Contract / Serial / Asset ID', placeholder: 'e.g., AMC-2026-09' },
+        { key: 'notes', label: 'Action / SLA Remarks', placeholder: 'Record schedule, score, or issue/return notes...', multiline: true }
+      ]}
+      submitLabel="Save Vendor Directory"
+      successTitle="Vendor Directory Saved"
+      recordsTitle="Recent Vendor Directory Records"
+      onLoadRecords={loadLiveRecords}
+      onSubmit={async (values) => {
+        const res = await submit(values);
+        return (res ?? { ok: true }) as JsonValue;
+      }}
+      onBack={() => navigation.goBack()}
+    />
+  );
 }
-

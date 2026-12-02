@@ -1,54 +1,33 @@
-import { useState } from "react";
-import { Text, View, ScrollView } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { ScreenContainer } from "../../../../shared/layouts/ScreenContainer";
-import { ResponsivePageHeader } from "../../../../shared/layouts/ResponsivePageHeader";
-import { useAppTheme } from "../../../../shared/theme/useAppTheme";
-import { AppButton } from "../../../../shared/components/AppButton";
-import { AppCard } from "../../../../shared/cards/AppCard";
-import { StatusBadge } from "../../../../shared/components/StatusBadge";
-import { DataRow } from "../../../../shared/dataDisplay/DataRow";
-import { useCreateMoveOutRequest } from "../hooks/useCreateMoveOutRequest";
-import { styles, createTextColorStyle, createTextColorStyle2, createTextColorStyle3, createTextColorStyle4, createTextColorStyle5, createTextColorStyle6 } from "../styles/screens/MoveOutRequestScreen.styles";
-import { useMessages as useGeneratedUiMessages } from "../../../../messages/useMessages";
+import React from 'react';
+import { WorkflowWorkspaceScreen, type WorkflowRecord } from '../../../../ui/patterns/WorkflowWorkspaceScreen';
+import { useCreateMoveOutRequest } from '../hooks/useCreateMoveOutRequest';
+
 export function MoveOutRequestScreen({ navigation }: NavigationOnlyScreenProps) {
-    const localizedUiText = useGeneratedUiMessages().uiLiterals;
-    const { colors } = useAppTheme();
-    const { submit, isSubmitting } = useCreateMoveOutRequest();
-    const [success, setSuccess] = useState(false);
-    const handleAction = async () => {
-        await submit({ id: 'mock-action-trigger' });
-        setSuccess(true);
-    };
-    return (<ScreenContainer>
-      <SafeAreaView style={styles.safe} edges={['left', 'right']}>
-        <ResponsivePageHeader title={localizedUiText.m_276917fa0649} onBack={() => navigation.goBack()}/>
-        <ScrollView contentContainerStyle={styles.content}>
-          <AppCard style={styles.appCardMarginBottom}>
-            <Text style={[styles.title, createTextColorStyle2(colors.textPrimary)]}>{localizedUiText.m_25f36163b95a}</Text>
-            <Text style={[styles.desc, createTextColorStyle3(colors.textSecondary)]}>{localizedUiText.m_0e3b4d1c0b12}</Text>
-            <StatusBadge status="COMPLIANT" label={localizedUiText.m_f4c3461edb4b}/>
-          </AppCard>
+  const { submit } = useCreateMoveOutRequest();
 
-          <AppCard style={styles.appCardMarginBottom2}>
-            <Text style={[styles.sectionTitle, createTextColorStyle4(colors.textPrimary)]}>{localizedUiText.m_1a3171e93781}</Text>
-            <DataRow label={localizedUiText.m_29894a6ccc25} value="MOVE_OUT_REQUEST"/>
-            <DataRow label={localizedUiText.m_6d5c369331cb} value="useCreateMoveOutRequest"/>
-            <DataRow label={localizedUiText.m_150f3e5e3c03} value="Submit move-out request and require NOC checklist"/>
-          </AppCard>
-
-          <AppCard style={styles.appCardMarginBottom3}>
-            <Text style={[styles.sectionTitle, createTextColorStyle5(colors.textPrimary)]}>{localizedUiText.m_91140c8d1cad}</Text>
-            {success ? (<View style={styles.successBox}>
-                <Text style={createTextColorStyle(colors.success)}>{localizedUiText.m_16df3cae6505}</Text>
-                <AppButton title={localizedUiText.m_daee7606b339} onPress={() => setSuccess(false)}/>
-              </View>) : (<View>
-                <Text style={[styles.actionText, createTextColorStyle6(colors.textPrimary)]}>{localizedUiText.m_db1a91c1501a}</Text>
-                <AppButton title={localizedUiText.m_bb791fe68da8} onPress={handleAction} loading={isSubmitting}/>
-              </View>)}
-          </AppCard>
-        </ScrollView>
-      </SafeAreaView>
-    </ScreenContainer>);
+  return (
+    <WorkflowWorkspaceScreen
+      title="Move Out Request"
+      subtitle="Manage and sync move out request records directly with your live SocietyOS ledger."
+      badgeLabel="OCCUPANCY LIFECYCLE"
+      workflowCode="MOVE_OUT_REQ"
+      icon="key-outline"
+      accentColors={['#0369A1', '#06B6D4']}
+      fields={[
+        { key: 'transitionType', label: 'Transition Flow', options: ['MOVE_IN', 'MOVE_OUT', 'TENANT_CHANGE', 'ACCESS_ACTIVATION'], required: true },
+        { key: 'flatNumber', label: 'Flat / Unit Number', placeholder: 'e.g., A-1204', required: true },
+        { key: 'residentName', label: 'Incoming / Outgoing Resident', placeholder: 'Full legal name', required: true },
+        { key: 'moveDate', label: 'Effective Date (YYYY-MM-DD)', defaultValue: '2026-12-01' }
+      ]}
+      submitLabel="Save Move Out Request"
+      successTitle="Move Out Request Saved"
+      recordsTitle="Recent Move Out Request Records"
+      
+      onSubmit={async (values) => {
+        const res = await submit(values);
+        return (res ?? { ok: true }) as JsonValue;
+      }}
+      onBack={() => navigation.goBack()}
+    />
+  );
 }
-

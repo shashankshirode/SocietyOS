@@ -1,5 +1,6 @@
 import { createRepository } from '../../../core/dataSource/repositoryFactory';
 import { settingsMockSource } from './settings.mockSource';
+import { settingsApiSource } from './settings.apiSource';
 import type { ResidentSettingsRepository } from './settings.repository.contract';
 export type { ResidentSettingsRepository } from './settings.repository.contract';
 
@@ -9,7 +10,7 @@ export const settingsRepository = createRepository<
 >({
   moduleKey: 'residentSettings',
   mockRepository: settingsMockSource,
-  apiRepository: settingsMockSource,
+  apiRepository: settingsApiSource,
 });
 
 export default settingsRepository;

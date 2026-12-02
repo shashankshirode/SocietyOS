@@ -1438,6 +1438,7 @@ export type TreasurerStackParamList = {
         receiptId: string;
     };
     DefaulterReport: Absent;
+    TreasuryOperations: Absent;
     DepartmentChat: NavigatorScreenParams<DepartmentChatStackParamList>;
 };
 export type EmergencyAndSosSettingsScreenProps = NativeStackScreenProps<SosResponsePlanStackParamList, 'EmergencyAndSosSettings'>;

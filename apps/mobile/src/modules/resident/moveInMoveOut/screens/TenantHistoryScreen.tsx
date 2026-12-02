@@ -1,54 +1,33 @@
-import { useState } from "react";
-import { Text, View, ScrollView } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { ScreenContainer } from "../../../../shared/layouts/ScreenContainer";
-import { ResponsivePageHeader } from "../../../../shared/layouts/ResponsivePageHeader";
-import { useAppTheme } from "../../../../shared/theme/useAppTheme";
-import { AppButton } from "../../../../shared/components/AppButton";
-import { AppCard } from "../../../../shared/cards/AppCard";
-import { StatusBadge } from "../../../../shared/components/StatusBadge";
-import { DataRow } from "../../../../shared/dataDisplay/DataRow";
-import { useTenantHistory } from "../hooks/useTenantHistory";
-import { styles, createTextColorStyle, createTextColorStyle2, createTextColorStyle3, createTextColorStyle4, createTextColorStyle5, createTextColorStyle6 } from "../styles/screens/TenantHistoryScreen.styles";
-import { useMessages as useGeneratedUiMessages } from "../../../../messages/useMessages";
+import React from 'react';
+import { WorkflowWorkspaceScreen, type WorkflowRecord } from '../../../../ui/patterns/WorkflowWorkspaceScreen';
+import { useTenantHistory } from '../hooks/useTenantHistory';
+
 export function TenantHistoryScreen({ navigation }: NavigationOnlyScreenProps) {
-    const localizedUiText = useGeneratedUiMessages().uiLiterals;
-    const { colors } = useAppTheme();
-    const { submit, isSubmitting } = useTenantHistory();
-    const [success, setSuccess] = useState(false);
-    const handleAction = async () => {
-        await submit({ id: 'mock-action-trigger' });
-        setSuccess(true);
-    };
-    return (<ScreenContainer>
-      <SafeAreaView style={styles.safe} edges={['left', 'right']}>
-        <ResponsivePageHeader title={localizedUiText.m_73ce41c19ed4} onBack={() => navigation.goBack()}/>
-        <ScrollView contentContainerStyle={styles.content}>
-          <AppCard style={styles.appCardMarginBottom}>
-            <Text style={[styles.title, createTextColorStyle2(colors.textPrimary)]}>{localizedUiText.m_25f36163b95a}</Text>
-            <Text style={[styles.desc, createTextColorStyle3(colors.textSecondary)]}>{localizedUiText.m_1eeef1de4ff8}</Text>
-            <StatusBadge status="COMPLIANT" label={localizedUiText.m_f4c3461edb4b}/>
-          </AppCard>
+  const { submit } = useTenantHistory();
 
-          <AppCard style={styles.appCardMarginBottom2}>
-            <Text style={[styles.sectionTitle, createTextColorStyle4(colors.textPrimary)]}>{localizedUiText.m_1a3171e93781}</Text>
-            <DataRow label={localizedUiText.m_29894a6ccc25} value="TENANT_HISTORY"/>
-            <DataRow label={localizedUiText.m_6d5c369331cb} value="useTenantHistory"/>
-            <DataRow label={localizedUiText.m_150f3e5e3c03} value="Open previous tenant detail, NOC status and dues status"/>
-          </AppCard>
-
-          <AppCard style={styles.appCardMarginBottom3}>
-            <Text style={[styles.sectionTitle, createTextColorStyle5(colors.textPrimary)]}>{localizedUiText.m_91140c8d1cad}</Text>
-            {success ? (<View style={styles.successBox}>
-                <Text style={createTextColorStyle(colors.success)}>{localizedUiText.m_16df3cae6505}</Text>
-                <AppButton title={localizedUiText.m_daee7606b339} onPress={() => setSuccess(false)}/>
-              </View>) : (<View>
-                <Text style={[styles.actionText, createTextColorStyle6(colors.textPrimary)]}>{localizedUiText.m_ce9d99c0b194}</Text>
-                <AppButton title={localizedUiText.m_bb791fe68da8} onPress={handleAction} loading={isSubmitting}/>
-              </View>)}
-          </AppCard>
-        </ScrollView>
-      </SafeAreaView>
-    </ScreenContainer>);
+  return (
+    <WorkflowWorkspaceScreen
+      title="Tenant History"
+      subtitle="Manage and sync tenant history records directly with your live SocietyOS ledger."
+      badgeLabel="OCCUPANCY LIFECYCLE"
+      workflowCode="TENANT_HISTO"
+      icon="key-outline"
+      accentColors={['#0369A1', '#06B6D4']}
+      fields={[
+        { key: 'transitionType', label: 'Transition Flow', options: ['MOVE_IN', 'MOVE_OUT', 'TENANT_CHANGE', 'ACCESS_ACTIVATION'], required: true },
+        { key: 'flatNumber', label: 'Flat / Unit Number', placeholder: 'e.g., A-1204', required: true },
+        { key: 'residentName', label: 'Incoming / Outgoing Resident', placeholder: 'Full legal name', required: true },
+        { key: 'moveDate', label: 'Effective Date (YYYY-MM-DD)', defaultValue: '2026-12-01' }
+      ]}
+      submitLabel="Save Tenant History"
+      successTitle="Tenant History Saved"
+      recordsTitle="Recent Tenant History Records"
+      
+      onSubmit={async (values) => {
+        const res = await submit(values);
+        return (res ?? { ok: true }) as JsonValue;
+      }}
+      onBack={() => navigation.goBack()}
+    />
+  );
 }
-

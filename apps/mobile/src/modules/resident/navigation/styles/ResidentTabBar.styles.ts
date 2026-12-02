@@ -12,6 +12,7 @@ export const createResidentTabBarStyles = (theme: AppTheme) =>
       height: 64,
       borderRadius: Radius.pill,
       borderWidth: 1,
+      overflow: 'hidden',
       backgroundColor: theme.colors.tabBarBackground,
       borderColor: theme.colors.border,
       ...Platform.select({
@@ -52,6 +53,9 @@ export const createResidentTabBarStyles = (theme: AppTheme) =>
       borderRadius: 2,
       backgroundColor: theme.dark ? '#FFFFFF' : '#171C18',
       marginTop: 2,
+    },
+    iconWrap: {
+      alignItems: 'center',
     },
     centerActionItem: {
       alignItems: 'center',

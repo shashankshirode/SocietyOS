@@ -1,5 +1,5 @@
 import { getAccessToken } from '../auth/tokenStore';
-import { getCurrentSession } from '../auth/sessionStore';
+import { getCurrentSession } from '../auth/sessionMemory';
 import { apiConfig } from './apiConfig';
 import {
   ApiClientError,
@@ -25,8 +25,27 @@ type RequestOptions = {
     timeoutMs?: number;
     signal?: AbortSignal;
 };
+function resolveEndpointUrl(baseUrl: string, path: string): string {
+    const trimmedBase = baseUrl.replace(/\/+$/, '');
+    const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+    if (/\/api\/v1$/i.test(trimmedBase)) {
+        if (normalizedPath.startsWith('/api/v1/')) {
+            return `${trimmedBase}${normalizedPath.slice('/api/v1'.length)}`;
+        }
+        if (normalizedPath === '/api/v1') {
+            return trimmedBase;
+        }
+        if (normalizedPath.startsWith('/v1/')) {
+            return `${trimmedBase}${normalizedPath.slice('/v1'.length)}`;
+        }
+        if (normalizedPath.startsWith('/api/')) {
+            return `${trimmedBase}${normalizedPath.slice('/api'.length)}`;
+        }
+    }
+    return `${trimmedBase}${normalizedPath}`;
+}
 function buildUrl(path: string, query?: RequestOptions['query']): string {
-    const url = new URL(`${apiConfig.baseUrl}${path}`);
+    const url = new URL(resolveEndpointUrl(apiConfig.baseUrl, path));
     Object.entries(query ?? {}).forEach(([key, value]) => {
         if (value !== undefined) {
             url.searchParams.set(key, String(value));

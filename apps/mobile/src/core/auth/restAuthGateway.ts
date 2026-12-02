@@ -93,7 +93,7 @@ export class RestAuthGateway implements AuthGateway {
     try {
       await apiClient.post(apiEndpoints.auth.logout, {});
     } catch {
-      // Best-effort remote revocation; client session is always wiped
+      return;
     }
   }
 }

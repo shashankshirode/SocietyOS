@@ -12,7 +12,8 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc
@@ -20,6 +21,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class SocietyIntegrationTest {
 
     @Container
+    @SuppressWarnings("resource")
     static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:17-alpine")
         .withDatabaseName("societyos_test")
         .withUsername("test")
@@ -33,6 +35,8 @@ class SocietyIntegrationTest {
         registry.add("societyos.security.dev-auth-enabled", () -> "false");
     }
 
+    private static final String JSON_SUCCESS = "$.success";
+
     @Autowired
     private MockMvc mockMvc;
 
@@ -40,7 +44,7 @@ class SocietyIntegrationTest {
     void searchPublicSocieties_returnsSeededData() throws Exception {
         mockMvc.perform(get("/api/v1/public/societies"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.success").value(true))
+            .andExpect(jsonPath(JSON_SUCCESS).value(true))
             .andExpect(jsonPath("$.data.items").isArray());
     }
 
@@ -48,14 +52,14 @@ class SocietyIntegrationTest {
     void searchPublicSocieties_withQuery_filtersResults() throws Exception {
         mockMvc.perform(get("/api/v1/public/societies?query=Greenwood"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.success").value(true));
+            .andExpect(jsonPath(JSON_SUCCESS).value(true));
     }
 
     @Test
     void searchPublicSocieties_invalidPageSize_returnsBadRequest() throws Exception {
         mockMvc.perform(get("/api/v1/public/societies?size=200"))
             .andExpect(status().isBadRequest())
-            .andExpect(jsonPath("$.success").value(false));
+            .andExpect(jsonPath(JSON_SUCCESS).value(false));
     }
 
     @Test

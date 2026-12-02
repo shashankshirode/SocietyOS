@@ -1,52 +1,62 @@
-import { Text, View, ScrollView, TouchableOpacity } from "react-native";
-import { usePenaltyReadiness } from "../../data/usePenaltyReadiness";
-import type { InterFlatScreenProps } from "../../../../../app/navigation/navigation.types";
-import { styles } from "../../styles/screens/interFlat_screens/PenaltyReadinessPlaceholderScreen.styles";
-import { useMessages as useGeneratedUiMessages } from "../../../../../messages/useMessages";
-import { getActiveUiLiteral } from "../../../../../shared/localization/activeUiLiteral";
-export function PenaltyReadinessPlaceholderScreen({ navigation }: InterFlatScreenProps<'PenaltyReadinessPlaceholder'>) {
-    const localizedUiText = useGeneratedUiMessages().uiLiterals;
-    const { data } = usePenaltyReadiness();
-    const pen = data?.[0] || {
-        violationNumber: 'VIOL-2026-001',
-        flatNumber: 'B-0803',
-        ruleTitle: getActiveUiLiteral("m_d9e92097067e"),
-        status: 'APPROVAL_REQUIRED',
-        proposedAmount: 500
-    };
-    return (<ScrollView style={styles.container} contentContainerStyle={styles.scroll}>
-      <Text style={styles.title}>{localizedUiText.m_d755c2afbe63}</Text>
-      <Text style={styles.subtitle}>{localizedUiText.m_0921ae5512e6}</Text>
+import React, { useCallback } from 'react';
+import { WorkflowWorkspaceScreen, type WorkflowRecord } from '../../../../../ui/patterns/WorkflowWorkspaceScreen';
+import { usePenaltyReadiness } from '../../data/usePenaltyReadiness';
+import type { InterFlatScreenProps } from '../../../../../app/navigation/navigation.types';
+import { apiClient } from '../../../../../core/api/apiClient';
 
-      <View style={styles.card}>
-        <Text style={styles.label}>{localizedUiText.m_a86eee92aada}</Text>
-        <Text style={styles.value}>{pen.violationNumber}</Text>
+export function PenaltyReadinessPlaceholderScreen({ navigation, route }: InterFlatScreenProps<'PenaltyReadinessPlaceholder'>) {
+  const { data } = usePenaltyReadiness();
+  const initialViolationId = route?.params?.violationId ?? data?.[0]?.violationNumber ?? 'VIOL-2026-001';
 
-        <Text style={styles.label}>{localizedUiText.m_4fa489554ff1}</Text>
-        <Text style={styles.value}>{pen.flatNumber}</Text>
+  const loadViolations = useCallback(async (): Promise<readonly WorkflowRecord[]> => {
+    try {
+      const list = await apiClient.get<ReadonlyArray<{ id?: string; violationNumber?: string; ruleTitle?: string; flatNumber?: string; penaltyAmount?: number; status?: string }>>(
+        '/rules/violations',
+      );
+      if (!Array.isArray(list)) return [];
+      return list.map((item, idx) => ({
+        id: item.id ?? `viol-${idx}`,
+        title: `${item.violationNumber ?? 'VIOL'} • ${item.ruleTitle ?? 'Bye-Law Violation'}`,
+        subtitle: `Unit ${item.flatNumber ?? 'B-803'} • Proposed Fine: INR ${item.penaltyAmount ?? 500}`,
+        status: item.status ?? 'PENDING_APPROVAL',
+      }));
+    } catch {
+      return [];
+    }
+  }, []);
 
-        <Text style={styles.label}>{localizedUiText.m_1016c19bdabc}</Text>
-        <Text style={styles.value}>{pen.ruleTitle}</Text>
-
-        <Text style={styles.label}>{localizedUiText.m_e40df6b4c6a1}</Text>
-        <Text style={styles.value}>{localizedUiText.m_c81c81b9ce6f + " "}{pen.proposedAmount}</Text>
-
-        <Text style={styles.label}>{localizedUiText.m_920e413c7d41}</Text>
-        <Text style={styles.value}>{pen.status}</Text>
-      </View>
-
-      <View style={styles.stepsCard}>
-        <Text style={styles.stepsTitle}>{localizedUiText.m_d0e331628521}</Text>
-        <Text style={styles.step}>{localizedUiText.m_adc7b9c9ce74}</Text>
-        <Text style={styles.step}>{localizedUiText.m_ee292591dfb1}</Text>
-        <Text style={styles.step}>{localizedUiText.m_1406f067d467}</Text>
-        <Text style={styles.step}>{localizedUiText.m_52631361d4c1}</Text>
-        <Text style={styles.step}>{localizedUiText.m_1aa3850fb680}</Text>
-      </View>
-
-      <TouchableOpacity style={styles.actionBtn} onPress={() => navigation.goBack()}>
-        <Text style={styles.actionBtnText}>{localizedUiText.m_b8d99df1066e}</Text>
-      </TouchableOpacity>
-    </ScrollView>);
+  return (
+    <WorkflowWorkspaceScreen
+      title="Penalty Levy & Ledger Posting"
+      subtitle="Verify bye-law notice expiry, approve committee penalty readiness, and post debit entries to unit maintenance."
+      badgeLabel="COMMITTEE GATE"
+      workflowCode="PENALTY"
+      icon="document-text-outline"
+      accentColors={['#9A3412', '#EA580C']}
+      fields={[
+        { key: 'action', label: 'Committee Decision', options: ['APPROVE_AND_BILL', 'ISSUE_FINAL_WARNING', 'WAIVE_PENALTY'], required: true },
+        { key: 'violationId', label: 'Violation Reference', defaultValue: initialViolationId, required: true },
+        { key: 'flatNumber', label: 'Target Flat / Unit', defaultValue: data?.[0]?.flatNumber ?? 'B-803', required: true },
+        { key: 'amount', label: 'Penalty Amount (INR)', defaultValue: String(data?.[0]?.proposedAmount ?? 500), keyboardType: 'numeric', required: true },
+        { key: 'resolutionNote', label: 'Committee Resolution Note', placeholder: 'Approved per Bye-Law Section 14(b)...', multiline: true, required: true },
+      ]}
+      presets={[
+        { label: 'Post Bye-Law Fine', values: { action: 'APPROVE_AND_BILL', violationId: initialViolationId, flatNumber: 'B-803', amount: '500', resolutionNote: 'Notice window elapsed; fine posted to next maintenance cycle.' } },
+      ]}
+      submitLabel="Finalize Penalty Decision"
+      successTitle="Penalty Workflow Executed"
+      recordsTitle="Violation & Penalty Queue"
+      onLoadRecords={loadViolations}
+      onSubmit={async (values) => {
+        const refId = encodeURIComponent(values.violationId || initialViolationId);
+        return apiClient.post<JsonValue>(`/inter-flat/issues/${refId}/escalate`, {
+          flatNumber: values.flatNumber,
+          action: values.action,
+          amount: Number(values.amount || '0'),
+          note: values.resolutionNote,
+        });
+      }}
+      onBack={() => navigation.goBack()}
+    />
+  );
 }
-

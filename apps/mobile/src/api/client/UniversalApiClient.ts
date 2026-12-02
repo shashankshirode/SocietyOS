@@ -182,7 +182,24 @@ export class UniversalApiClient {
         throw error;
     }
     private buildUrl(path: string, params?: Record<string, any>): string {
-        const url = new URL(path, this.config.baseUrl);
+        const trimmedBase = this.config.baseUrl.replace(/\/+$/, '');
+        const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+        let resolvedUrl = `${trimmedBase}${normalizedPath}`;
+        if (/\/api\/v1$/i.test(trimmedBase)) {
+            if (normalizedPath.startsWith('/api/v1/')) {
+                resolvedUrl = `${trimmedBase}${normalizedPath.slice('/api/v1'.length)}`;
+            }
+            else if (normalizedPath === '/api/v1') {
+                resolvedUrl = trimmedBase;
+            }
+            else if (normalizedPath.startsWith('/v1/')) {
+                resolvedUrl = `${trimmedBase}${normalizedPath.slice('/v1'.length)}`;
+            }
+            else if (normalizedPath.startsWith('/api/')) {
+                resolvedUrl = `${trimmedBase}${normalizedPath.slice('/api'.length)}`;
+            }
+        }
+        const url = new URL(resolvedUrl);
         if (params) {
             for (const [key, value] of Object.entries(params)) {
                 if (value !== undefined && value !== null && value !== '') {
@@ -383,11 +400,13 @@ export function createApiClient(config: ApiClientConfig): UniversalApiClient {
 }
 export function createApiClientFromEnv(): UniversalApiClient {
     const isProd = typeof process !== 'undefined' && process.env?.NODE_ENV === 'production';
-    const envUrl = typeof process !== 'undefined' ? process.env?.EXPO_PUBLIC_API_BASE_URL : undefined;
-    if (isProd && (!envUrl || !envUrl.startsWith('https://'))) {
+    const rawOrigin = typeof process !== 'undefined' ? (process.env?.EXPO_PUBLIC_API_BASE_URL || process.env?.EXPO_PUBLIC_API_ORIGIN) : undefined;
+    if (isProd && (!rawOrigin || !rawOrigin.startsWith('https://'))) {
         throw new Error('Insecure HTTP API base URL is forbidden in production release builds.');
     }
-    const baseUrl = envUrl || 'http://localhost:3000/api/v1';
+    const baseUrl = rawOrigin
+        ? (/\/api\/v1\/?$/i.test(rawOrigin) ? rawOrigin.replace(/\/+$/, '') : `${rawOrigin.replace(/\/+$/, '')}/api/v1`)
+        : 'http://localhost:8080/api/v1';
     return new UniversalApiClient({ baseUrl });
 }
 

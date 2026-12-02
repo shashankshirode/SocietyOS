@@ -16,35 +16,43 @@ export const emergencyApiSource = {
   },
 
   async triggerSosAlert(params?: JsonValue) {
-    throw new Error('Backend Integration required');
+    const body = (params && typeof params === 'object' && !Array.isArray(params) ? params : {}) as Record<string, string>;
+    return apiClient.post<JsonValue>('/emergency/incidents', { emergencyType: 'SECURITY_SOS', ...body });
   },
 
   async triggerMedicalEmergency(params?: JsonValue) {
-    throw new Error('Backend Integration required');
+    const body = (params && typeof params === 'object' && !Array.isArray(params) ? params : {}) as Record<string, string>;
+    return apiClient.post<JsonValue>('/emergency/incidents', { emergencyType: 'MEDICAL', ...body });
   },
 
   async triggerFireAlert(params?: JsonValue) {
-    throw new Error('Backend Integration required');
+    const body = (params && typeof params === 'object' && !Array.isArray(params) ? params : {}) as Record<string, string>;
+    return apiClient.post<JsonValue>('/emergency/incidents', { emergencyType: 'FIRE', ...body });
   },
 
   async triggerLiftStuckAlert(params?: JsonValue) {
-    throw new Error('Backend Integration required');
+    const body = (params && typeof params === 'object' && !Array.isArray(params) ? params : {}) as Record<string, string>;
+    return apiClient.post<JsonValue>('/emergency/incidents', { emergencyType: 'LIFT_STUCK', ...body });
   },
 
   async acknowledgeEmergencyAlert(params?: JsonValue) {
-    throw new Error('Backend Integration required');
+    const body = (params && typeof params === 'object' && !Array.isArray(params) ? params : {}) as Record<string, string>;
+    const id = body.incidentId ?? body.id ?? '';
+    return apiClient.post<JsonValue>(`/emergency/incidents/${id}/acknowledge`, body);
   },
 
-  async getIncidentTimeline(params?: JsonValue) {
-    throw new Error('Backend Integration required');
+  async getIncidentTimeline(_params?: JsonValue) {
+    return apiClient.get<JsonValue>('/emergency/incidents');
   },
 
   async submitSeniorDailyCheckIn(params?: JsonValue) {
-    throw new Error('Backend Integration required');
+    const body = (params && typeof params === 'object' && !Array.isArray(params) ? params : {}) as Record<string, string>;
+    const profileId = body.profileId ?? body.id ?? '';
+    return apiClient.post<JsonValue>(`/safety/senior-care/${profileId}/check-in`, body);
   },
 
-  async listEmergencyVolunteers(params?: JsonValue) {
-    throw new Error('Backend Integration required');
+  async listEmergencyVolunteers(_params?: JsonValue) {
+    return apiClient.get<JsonValue>('/emergency/volunteers');
   },
 };
 

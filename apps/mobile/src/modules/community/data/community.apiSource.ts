@@ -1,4 +1,6 @@
+import { apiClient } from '../../../core/api/apiClient';
 import { apiEndpoints } from '../../../core/api/apiEndpoints';
+import type { JsonObject } from '../../../core/api/api.types';
 import { MarketplaceListing, MarketplaceCategory } from '../../../shared/types/marketplace.types';
 import { SkillProfile, ResidentService, ServiceRequest } from '../../../shared/types/skillDirectory.types';
 import { BorrowableItem, BorrowRequest } from '../../../shared/types/borrowLend.types';
@@ -16,10 +18,22 @@ import {
   CreateCommunityContactRequestDTO
 } from './community.dto';
 
-
-const mockFetch = async (url: string, options?: JsonValue) => {
-  throw new Error('API integration not yet implemented. Set feature flags to mock mode.');
+type FetchOpts = {
+  method?: string;
+  body?: string;
 };
+
+const apiFetch = async <T>(url: string, options?: FetchOpts): Promise<T> => {
+  const method = (options?.method ?? 'GET').toUpperCase();
+  const parsedBody = options?.body ? (JSON.parse(options.body) as JsonObject) : {};
+  if (method === 'POST') return apiClient.post<T>(url, parsedBody);
+  if (method === 'PUT') return apiClient.put<T>(url, parsedBody);
+  if (method === 'PATCH') return apiClient.patch<T>(url, parsedBody);
+  if (method === 'DELETE') return apiClient.delete<T>(url);
+  return apiClient.get<T>(url);
+};
+
+const mockFetch = apiFetch;
 
 export class CommunityApiSource {
   static async getDashboard(): Promise<CommunityDashboard> {

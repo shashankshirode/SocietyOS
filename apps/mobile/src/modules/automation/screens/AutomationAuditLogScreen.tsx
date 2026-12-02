@@ -8,7 +8,11 @@ import { useAutomationAuditLog } from '../hooks/useAutomationAuditLog';
 import { useMessages as useGeneratedUiMessages } from "../../../messages/useMessages";
 import { formatUiLiteral } from "../../../shared/localization/formatUiLiteral";
 import { getActiveUiLiteral } from "../../../shared/localization/activeUiLiteral";
-type Props = NativeStackScreenProps<SuperAdminStackParamList, 'AUTOMATION_AUDIT_LOG'>;
+interface Props {
+    navigation: {
+        goBack: () => void;
+    };
+}
 export function AutomationAuditLogScreen({ navigation }: Props) {
     const localizedUiText = useGeneratedUiMessages().uiLiterals;
     const { data, isLoading, error, refetch } = useAutomationAuditLog();

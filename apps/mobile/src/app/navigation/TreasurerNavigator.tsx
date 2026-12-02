@@ -10,6 +10,7 @@ import { FlatLedgerScreen } from '../../modules/accounting/screens/FlatLedgerScr
 import { ManualPaymentEntryScreen } from '../../modules/accounting/screens/ManualPaymentEntryScreen';
 import { ReceiptDetailScreen } from '../../modules/accounting/screens/ReceiptDetailScreen';
 import { DefaulterReportScreen } from '../../modules/accounting/screens/DefaulterReportScreen';
+import { TreasuryOperationsScreen } from '../../modules/accounting/screens/TreasuryOperationsScreen';
 import { TreasurerAccountScreen } from '../../modules/profile/screens/RoleAccountScreen';
 
 import { RouteGuard } from '../../core/permissions/RouteGuard';
@@ -31,6 +32,7 @@ export function TreasurerNavigator() {
         <Stack.Screen name="ManualPaymentEntry" component={ManualPaymentEntryScreen} />
         <Stack.Screen name="ReceiptDetail" component={ReceiptDetailScreen} />
         <Stack.Screen name="DefaulterReport" component={DefaulterReportScreen} />
+        <Stack.Screen name="TreasuryOperations" component={TreasuryOperationsScreen} />
         <Stack.Screen name="DepartmentChat" component={DepartmentChatStack} />
       </Stack.Navigator>
     </RouteGuard>

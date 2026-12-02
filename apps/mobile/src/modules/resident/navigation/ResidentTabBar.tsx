@@ -1,15 +1,18 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { View, Pressable, Platform, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { BlurView } from 'expo-blur';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
+  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { useResidentTabVisibility } from './useResidentTabVisibility';
 import { useAppTheme } from '../../../shared/theme/useAppTheme';
+import { HapticFeedback } from '../../../shared/utils/haptics';
 import { SafeText } from '../../../shared/components/SafeText';
 import { useReducedMotion } from '../../../shared/motion/useReducedMotion';
 import { createBottomStyle, createColorStyle, createDockHorizontalStyle, createResidentTabBarStyles } from './styles/ResidentTabBar.styles';
@@ -51,7 +54,14 @@ function TabBarItem({
     transform: [{ scale: scale.value }],
   }));
 
+  useEffect(() => {
+    if (!reducedMotion) {
+      scale.value = withSpring(isFocused ? 1.06 : 1, { damping: 14, stiffness: 180 });
+    }
+  }, [isFocused, reducedMotion, scale]);
+
   const handlePressIn = () => {
+    HapticFeedback.light();
     if (!reducedMotion) {
       scale.value = withTiming(theme.motion.scale.active, { duration: theme.navigation.motionDuration });
     }
@@ -59,7 +69,7 @@ function TabBarItem({
 
   const handlePressOut = () => {
     if (!reducedMotion) {
-      scale.value = withTiming(1, { duration: theme.navigation.motionDuration });
+      scale.value = withSpring(isFocused ? 1.06 : 1, { damping: 14, stiffness: 180 });
     }
   };
 
@@ -75,7 +85,7 @@ function TabBarItem({
       style={[styles.tabItem, isFocused && styles.tabItemActive]}
     >
       <Animated.View style={animatedIconStyle}>
-        <View style={{ alignItems: 'center' }}>
+        <View style={styles.iconWrap}>
           <Ionicons
             name={iconName as keyof typeof Ionicons.glyphMap}
             size={22}
@@ -147,7 +157,9 @@ export function SocietyNavigationDock(props: BottomTabBarProps) {
 
   return (<>
     <IdentityCenterHost navigation={navigation} />
-    <View
+    <BlurView
+      intensity={theme.dark ? 32 : 46}
+      tint={theme.dark ? 'dark' : 'light'}
       style={[
         styles.container,
         createDockHorizontalStyle(screenWidth, theme.navigation.capsuleInset, theme.navigation.tabletMaxWidth),
@@ -211,7 +223,10 @@ export function SocietyNavigationDock(props: BottomTabBarProps) {
                 style={styles.centerActionItem}
                 accessibilityRole="button"
                 accessibilityLabel="Actions"
-                onPress={() => setActionHubVisible(true)}
+                onPress={() => {
+                  HapticFeedback.medium();
+                  setActionHubVisible(true);
+                }}
               >
                 <View style={styles.centerActionButton}>
                   <Ionicons name="sparkles" size={20} color={centerIconColor} />
@@ -224,7 +239,7 @@ export function SocietyNavigationDock(props: BottomTabBarProps) {
 
         return tabItemElement;
       })}
-    </View>
+    </BlurView>
     <SocietyActionHub
       visible={actionHubVisible}
       onClose={() => setActionHubVisible(false)}

@@ -1,5 +1,6 @@
 import { View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import QRCode from "react-native-qrcode-svg";
 import { SafeText } from "../../shared/components/SafeText";
 import { useResidentTheme } from "../foundation/residentTheme";
 import { styles, createSafeTextColorStyle, createSafeTextColorStyle2, createSafeTextColorStyle3, createSafeTextColorStyle4, createSafeTextColorStyle5, createSafeTextColorStyle6, createViewBackgroundColorBorderColorStyle, createViewBorderColorStyle, createSafeTextColorStyle7, createSafeTextColorStyle8, createViewBorderTopColorStyle, createViewBorderColorStyle2, createViewBackgroundColorStyle } from "./styles/CertificatePreview.styles";
@@ -44,7 +45,7 @@ export function CertificatePreview({ title, certificateNumber, residentName, uni
       
       <View style={[styles.verifiableSection, createViewBorderTopColorStyle(theme.border)]}>
         <View style={[styles.qrContainer, createViewBorderColorStyle2(theme.border)]}>
-          <Ionicons name="qr-code-outline" size={54} color={theme.textPrimary}/>
+          <QRCode value={`societyos://verify/${certificateNumber}/${verificationCode}`} size={62} backgroundColor="#FFFFFF" color="#0F172A"/>
         </View>
         <View style={styles.verifiableText}>
           <SafeText variant="tiny" style={createSafeTextColorStyle3(theme.textSecondary)}>{localizedUiText.m_7048935c58ff}</SafeText>

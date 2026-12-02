@@ -1,5 +1,6 @@
 package com.societyos.society.infrastructure.persistence;
 
+import com.societyos.shared.api.DbSupport;
 import com.societyos.society.domain.Society;
 import com.societyos.society.domain.SocietyRepository;
 import org.springframework.data.domain.Page;
@@ -21,24 +22,24 @@ public class SocietyRepositoryImpl implements SocietyRepository {
     @Override
     public Page<Society> searchPublicSocieties(String query, Pageable pageable) {
         return jpaRepository.searchPublicSocieties(query, pageable)
-                .map(SocietyEntity::toDomain);
+                .map(entity -> entity.toDomain());
     }
 
     @Override
     public Optional<Society> findById(UUID id) {
-        return jpaRepository.findById(id)
-                .map(SocietyEntity::toDomain);
+        return jpaRepository.findById(DbSupport.nonNull(id, "societyId"))
+                .map(entity -> entity.toDomain());
     }
 
     @Override
     public Optional<Society> findBySlug(String slug) {
         return jpaRepository.findBySlug(slug)
-                .map(SocietyEntity::toDomain);
+                .map(entity -> entity.toDomain());
     }
 
     @Override
     public Society save(Society society) {
-        SocietyEntity entity = SocietyEntity.fromDomain(society);
+        SocietyEntity entity = DbSupport.nonNull(SocietyEntity.fromDomain(society), "societyEntity");
         SocietyEntity saved = jpaRepository.save(entity);
         return saved.toDomain();
     }

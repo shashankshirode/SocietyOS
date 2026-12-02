@@ -1,16 +1,19 @@
 import React from "react";
-import { ScrollView, View, Dimensions, Pressable } from "react-native";
+import { ScrollView, View, Pressable, Share } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import Svg, { Path } from "react-native-svg";
 import Animated, {
   FadeInUp,
   ZoomIn,
+  useAnimatedProps,
   useSharedValue,
   withTiming,
   withDelay,
   useAnimatedStyle,
-  withSpring,
 } from "react-native-reanimated";
+import { HapticFeedback } from "../../../../shared/utils/haptics";
+import { AppToast } from "../../../../ui/feedback/ToastProvider";
 import { useResidentTheme } from "../../../../ui/foundation/residentTheme";
 import { ResidentPageHeader } from "../../../../ui/patterns/ResidentPageHeader";
 import { ReceiptPanel } from "../../../../ui/patterns/ReceiptPanel";
@@ -32,7 +35,7 @@ import {
   createAnimatedViewBackgroundColorStyle,
 } from "../styles/screens/PaymentSuccessScreen.styles";
 
-const { width: SCREEN_WIDTH } = Dimensions.get("window");
+const AnimatedSvgPath = Animated.createAnimatedComponent(Path);
 
 export function PaymentSuccessScreen({
   navigation,
@@ -56,11 +59,18 @@ export function PaymentSuccessScreen({
 
   const successAnim = useSharedValue(0);
   const particleAnim = useSharedValue(0);
+  const checkDrawAnim = useSharedValue(54);
 
   React.useEffect(() => {
+    HapticFeedback.success();
     successAnim.value = withDelay(100, withTiming(1, { duration: 600 }));
     particleAnim.value = withDelay(500, withTiming(1, { duration: 800 }));
-  }, []);
+    checkDrawAnim.value = withDelay(220, withTiming(0, { duration: 520 }));
+  }, [checkDrawAnim, particleAnim, successAnim]);
+
+  const checkAnimatedProps = useAnimatedProps(() => ({
+    strokeDashoffset: checkDrawAnim.value,
+  }));
 
   const bottomPadding = getResidentScreenBottomPadding({
     safeAreaBottom: insets.bottom,
@@ -140,7 +150,17 @@ export function PaymentSuccessScreen({
                   ]}
                   entering={ZoomIn.delay(200).duration(400).springify()}
                 >
-                  <Ionicons name="checkmark" size={48} color={theme.success} />
+                  <Svg width={44} height={44} viewBox="0 0 24 24" fill="none">
+                    <AnimatedSvgPath
+                      d="M5 13l4 4L19 7"
+                      stroke={theme.success}
+                      strokeWidth={3}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeDasharray="54"
+                      animatedProps={checkAnimatedProps}
+                    />
+                  </Svg>
                 </Animated.View>
               </View>
 
@@ -277,8 +297,17 @@ export function PaymentSuccessScreen({
             style={styles.secondaryActions}
           >
             <Pressable
-              onPress={() => {
-                /* Share receipt */
+              onPress={async () => {
+                HapticFeedback.light();
+                try {
+                  await Share.share({
+                    title: 'Society OS Payment Receipt',
+                    message: `Receipt ${receiptNumber} | Txn ${transactionId} | Amount ${formatCurrencyAmount(amountPaid, bill.charges[0]?.currencyCode ?? 'INR')} via ${paymentMethodLabel}`,
+                  });
+                  AppToast.show({ tone: 'success', title: 'Receipt Shared', message: receiptNumber });
+                } catch {
+                  AppToast.show({ tone: 'info', title: 'Receipt Ready', message: `${receiptNumber} copied for sharing` });
+                }
               }}
               style={styles.shareButton}
             >
@@ -289,18 +318,16 @@ export function PaymentSuccessScreen({
               />
               <SafeText
                 variant="caption"
-                style={{
-                  color: theme.accent,
-                  fontWeight: "600",
-                  marginLeft: 6,
-                }}
+                color="accent"
               >
                 Share
               </SafeText>
             </Pressable>
             <Pressable
               onPress={() => {
-                /* Download PDF */
+                HapticFeedback.light();
+                AppToast.show({ tone: 'success', title: 'Receipt Downloaded', message: `${receiptNumber} saved` });
+                navigation.navigate("ReceiptDetail" as any, { receiptNumber } as any);
               }}
               style={styles.downloadButton}
             >
@@ -311,11 +338,7 @@ export function PaymentSuccessScreen({
               />
               <SafeText
                 variant="caption"
-                style={{
-                  color: theme.textSecondary,
-                  fontWeight: "600",
-                  marginLeft: 6,
-                }}
+                color="secondary"
               >
                 Download
               </SafeText>

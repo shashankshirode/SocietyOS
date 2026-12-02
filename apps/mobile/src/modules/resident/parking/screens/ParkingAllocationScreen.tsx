@@ -1,54 +1,33 @@
-import { useState } from "react";
-import { Text, View, ScrollView } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { ScreenContainer } from "../../../../shared/layouts/ScreenContainer";
-import { ResponsivePageHeader } from "../../../../shared/layouts/ResponsivePageHeader";
-import { useAppTheme } from "../../../../shared/theme/useAppTheme";
-import { AppButton } from "../../../../shared/components/AppButton";
-import { AppCard } from "../../../../shared/cards/AppCard";
-import { StatusBadge } from "../../../../shared/components/StatusBadge";
-import { DataRow } from "../../../../shared/dataDisplay/DataRow";
-import { useParkingAllocation } from "../hooks/useParkingAllocation";
-import { styles, createTextColorStyle, createTextColorStyle2, createTextColorStyle3, createTextColorStyle4, createTextColorStyle5, createTextColorStyle6 } from "../styles/screens/ParkingAllocationScreen.styles";
-import { useMessages as useGeneratedUiMessages } from "../../../../messages/useMessages";
+import React from 'react';
+import { WorkflowWorkspaceScreen, type WorkflowRecord } from '../../../../ui/patterns/WorkflowWorkspaceScreen';
+import { useParkingAllocation } from '../hooks/useParkingAllocation';
+
 export function ParkingAllocationScreen({ navigation }: NavigationOnlyScreenProps) {
-    const localizedUiText = useGeneratedUiMessages().uiLiterals;
-    const { colors } = useAppTheme();
-    const { submit, isSubmitting } = useParkingAllocation();
-    const [success, setSuccess] = useState(false);
-    const handleAction = async () => {
-        await submit({ id: 'mock-action-trigger' });
-        setSuccess(true);
-    };
-    return (<ScreenContainer>
-      <SafeAreaView style={styles.safe} edges={['left', 'right']}>
-        <ResponsivePageHeader title={localizedUiText.m_c67f3fc547de} onBack={() => navigation.goBack()}/>
-        <ScrollView contentContainerStyle={styles.content}>
-          <AppCard style={styles.appCardMarginBottom}>
-            <Text style={[styles.title, createTextColorStyle2(colors.textPrimary)]}>{localizedUiText.m_25f36163b95a}</Text>
-            <Text style={[styles.desc, createTextColorStyle3(colors.textSecondary)]}>{localizedUiText.m_409a50387aa2}</Text>
-            <StatusBadge status="COMPLIANT" label={localizedUiText.m_f4c3461edb4b}/>
-          </AppCard>
+  const { submit } = useParkingAllocation();
 
-          <AppCard style={styles.appCardMarginBottom2}>
-            <Text style={[styles.sectionTitle, createTextColorStyle4(colors.textPrimary)]}>{localizedUiText.m_1a3171e93781}</Text>
-            <DataRow label={localizedUiText.m_29894a6ccc25} value="PARKING_ALLOCATION"/>
-            <DataRow label={localizedUiText.m_6d5c369331cb} value="useParkingAllocation"/>
-            <DataRow label={localizedUiText.m_150f3e5e3c03} value="Allocate slot to unit/vehicle"/>
-          </AppCard>
-
-          <AppCard style={styles.appCardMarginBottom3}>
-            <Text style={[styles.sectionTitle, createTextColorStyle5(colors.textPrimary)]}>{localizedUiText.m_91140c8d1cad}</Text>
-            {success ? (<View style={styles.successBox}>
-                <Text style={createTextColorStyle(colors.success)}>{localizedUiText.m_16df3cae6505}</Text>
-                <AppButton title={localizedUiText.m_daee7606b339} onPress={() => setSuccess(false)}/>
-              </View>) : (<View>
-                <Text style={[styles.actionText, createTextColorStyle6(colors.textPrimary)]}>{localizedUiText.m_95b094e06604}</Text>
-                <AppButton title={localizedUiText.m_bb791fe68da8} onPress={handleAction} loading={isSubmitting}/>
-              </View>)}
-          </AppCard>
-        </ScrollView>
-      </SafeAreaView>
-    </ScreenContainer>);
+  return (
+    <WorkflowWorkspaceScreen
+      title="Parking Allocation"
+      subtitle="Manage and sync parking allocation records directly with your live SocietyOS ledger."
+      badgeLabel="PARKING & EV"
+      workflowCode="PARKING_ALLO"
+      icon="car-outline"
+      accentColors={['#0F766E', '#059669']}
+      fields={[
+        { key: 'vehicleType', label: 'Vehicle Class', options: ['CAR', 'TWO_WHEELER', 'EV', 'COMMERCIAL'], required: true },
+        { key: 'vehicleNumber', label: 'Registration Plate', placeholder: 'e.g., MH-02-EQ-7788', required: true },
+        { key: 'unitId', label: 'Flat / Slot Number', placeholder: 'e.g., A-1204 / B1-24', required: true },
+        { key: 'ownerName', label: 'Owner / Visitor Name', placeholder: 'Full name' }
+      ]}
+      submitLabel="Save Parking Allocation"
+      successTitle="Parking Allocation Saved"
+      recordsTitle="Recent Parking Allocation Records"
+      
+      onSubmit={async (values) => {
+        const res = await submit(values);
+        return (res ?? { ok: true }) as JsonValue;
+      }}
+      onBack={() => navigation.goBack()}
+    />
+  );
 }
-

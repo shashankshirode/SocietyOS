@@ -1,8 +1,14 @@
 package com.societyos.shared.api;
 
+import com.societyos.shared.domain.ErrorCode;
 import org.springframework.http.HttpStatus;
 
+import java.io.Serial;
+
 public class SocietyOsException extends RuntimeException {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
 
     private final String code;
     private final HttpStatus httpStatus;
@@ -13,12 +19,24 @@ public class SocietyOsException extends RuntimeException {
         this.httpStatus = httpStatus;
     }
 
+    public SocietyOsException(ErrorCode errorCode, String message) {
+        this(errorCode.name(), message, errorCode.defaultStatus());
+    }
+
+    public static SocietyOsException of(ErrorCode errorCode, String message) {
+        return new SocietyOsException(errorCode, message);
+    }
+
+    public static SocietyOsException of(ErrorCode errorCode, String message, HttpStatus status) {
+        return new SocietyOsException(errorCode.name(), message, status);
+    }
+
     public static SocietyOsException notFound(String message) {
-        return new SocietyOsException("NOT_FOUND", message, HttpStatus.NOT_FOUND);
+        return of(ErrorCode.NOT_FOUND, message);
     }
 
     public static SocietyOsException conflict(String message) {
-        return new SocietyOsException("CONFLICT", message, HttpStatus.CONFLICT);
+        return of(ErrorCode.CONFLICT, message);
     }
 
     public static SocietyOsException badRequest(String code, String message) {
@@ -26,7 +44,7 @@ public class SocietyOsException extends RuntimeException {
     }
 
     public static SocietyOsException forbidden(String message) {
-        return new SocietyOsException("FORBIDDEN", message, HttpStatus.FORBIDDEN);
+        return of(ErrorCode.FORBIDDEN, message);
     }
 
     public String getCode() { return code; }

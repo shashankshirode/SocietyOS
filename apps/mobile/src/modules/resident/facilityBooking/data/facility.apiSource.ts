@@ -8,8 +8,11 @@ import type { FacilityBlockedSlotDto, FacilityBookingDto, FacilityBookingListPar
 import { facilityDtoDecoder, facilityDtoListDecoder, facilityBookingDtoDecoder, facilityBookingDtoListDecoder } from './facility.dto';
 import { decodeOrThrow } from '../../../../core/api/decoders';
 import { mapFacilityBlockedSlotDtoToDomain, mapFacilityBookingDtoToDomain, mapFacilityCalendarDayDtoToDomain, mapFacilityCheckInPassDtoToDomain, mapFacilityDepositRefundDtoToDomain, mapFacilityDtoToDomain, mapFacilityHomeDtoToDomain, mapFacilityRulesDtoToDomain, mapFacilitySlotDtoToDomain, mapFacilityUsageHistoryDtoToDomain, } from './facility.mapper';
+import { getCurrentSession } from '../../../../core/auth/sessionMemory';
 import type { Absent } from "../../../../shared/types/absence.types";
-const SOCIETY_ID = 'society-001';
+function resolveSocietyId(): string {
+    return getCurrentSession()?.societyId ?? 'soc-palm-grove-01';
+}
 export const facilityApiSource = {
     async getFacilityHome(unitId: string): Promise<RepositoryResult<FacilityHome>> {
         try {
@@ -22,7 +25,7 @@ export const facilityApiSource = {
     },
     async getFacilities(params: FacilityListParams = {}): Promise<RepositoryResult<Facility[]>> {
         try {
-            const raw = await apiClient.get<unknown>(apiEndpoints.facilities.list(SOCIETY_ID), { query: params });
+            const raw = await apiClient.get<unknown>(apiEndpoints.facilities.list(resolveSocietyId()), { query: params });
             const dtos = decodeOrThrow(facilityDtoListDecoder, raw, 'facilities.list');
             return repositorySuccess(dtos.map(mapFacilityDtoToDomain));
         }
@@ -32,7 +35,7 @@ export const facilityApiSource = {
     },
     async getFacilityDetail(facilityId: string): Promise<RepositoryResult<Facility | Absent>> {
         try {
-            const raw = await apiClient.get<unknown>(apiEndpoints.facilities.detail(SOCIETY_ID, facilityId));
+            const raw = await apiClient.get<unknown>(apiEndpoints.facilities.detail(resolveSocietyId(), facilityId));
             const dto = decodeOrThrow(facilityDtoDecoder, raw, `facilities.detail(${facilityId})`);
             return repositorySuccess(mapFacilityDtoToDomain(dto));
         }
@@ -42,7 +45,7 @@ export const facilityApiSource = {
     },
     async getFacilityAvailability(facilityId: string, date: string): Promise<RepositoryResult<FacilitySlot[]>> {
         try {
-            const dtos = await apiClient.get<FacilitySlotDto[]>(apiEndpoints.facilities.availability(SOCIETY_ID, facilityId), { query: { date } });
+            const dtos = await apiClient.get<FacilitySlotDto[]>(apiEndpoints.facilities.availability(resolveSocietyId(), facilityId), { query: { date } });
             return repositorySuccess(dtos.map(mapFacilitySlotDtoToDomain));
         }
         catch (error) {
@@ -134,7 +137,7 @@ export const facilityApiSource = {
     },
     async getFacilityRules(facilityId = 'facility-1'): Promise<RepositoryResult<FacilityRules>> {
         try {
-            const dto = await apiClient.get<FacilityRulesDto>(apiEndpoints.facilities.rules(SOCIETY_ID, facilityId));
+            const dto = await apiClient.get<FacilityRulesDto>(apiEndpoints.facilities.rules(resolveSocietyId(), facilityId));
             return repositorySuccess(mapFacilityRulesDtoToDomain(dto));
         }
         catch (error) {
@@ -143,7 +146,7 @@ export const facilityApiSource = {
     },
     async getFacilityCalendar(date: string): Promise<RepositoryResult<FacilityCalendarDay[]>> {
         try {
-            const dtos = await apiClient.get<FacilityCalendarDayDto[]>(apiEndpoints.facilities.calendar(SOCIETY_ID), { query: { date } });
+            const dtos = await apiClient.get<FacilityCalendarDayDto[]>(apiEndpoints.facilities.calendar(resolveSocietyId()), { query: { date } });
             return repositorySuccess(dtos.map(mapFacilityCalendarDayDtoToDomain));
         }
         catch (error) {
@@ -152,7 +155,7 @@ export const facilityApiSource = {
     },
     async getBlockedSlots(facilityId = 'facility-1'): Promise<RepositoryResult<FacilityBlockedSlot[]>> {
         try {
-            const dtos = await apiClient.get<FacilityBlockedSlotDto[]>(apiEndpoints.facilities.blockedSlots(SOCIETY_ID, facilityId));
+            const dtos = await apiClient.get<FacilityBlockedSlotDto[]>(apiEndpoints.facilities.blockedSlots(resolveSocietyId(), facilityId));
             return repositorySuccess(dtos.map(mapFacilityBlockedSlotDtoToDomain));
         }
         catch (error) {
@@ -168,20 +171,27 @@ export const facilityApiSource = {
             return repositoryFailure(repositoryErrorFromUnknown(error as Error));
         }
     },
-    async listFacilities(params?: JsonValue) {
-        throw new Error('Backend Integration required');
+    async listFacilities(_params?: JsonValue) {
+        return apiClient.get<JsonValue>('/facilities');
     },
     async listAvailableFacilitySlots(params?: JsonValue) {
-        throw new Error('Backend Integration required');
+        const facilityId = typeof params === 'string' ? params : 'all';
+        return apiClient.get<JsonValue>('/facility-bookings', { query: { facilityId } });
     },
     async approveFacilityBooking(params?: JsonValue) {
-        throw new Error('Backend Integration required');
+        const body = (params && typeof params === 'object' && !Array.isArray(params) ? params : {}) as Record<string, string>;
+        const id = body.bookingId ?? body.id ?? '';
+        return apiClient.post<JsonValue>(`/facility-bookings/${id}/check-in`, body);
     },
     async cancelFacilityBooking(params?: JsonValue) {
-        throw new Error('Backend Integration required');
+        const body = (params && typeof params === 'object' && !Array.isArray(params) ? params : {}) as Record<string, string>;
+        const id = body.bookingId ?? body.id ?? '';
+        return apiClient.post<JsonValue>(`/facility-bookings/${id}/cancel`, body);
     },
     async createFacilityQrCheckInPlaceholder(params?: JsonValue) {
-        throw new Error('Backend Integration required');
+        const body = (params && typeof params === 'object' && !Array.isArray(params) ? params : {}) as Record<string, string>;
+        const id = body.bookingId ?? body.id ?? '';
+        return apiClient.post<JsonValue>(`/facility-bookings/${id}/check-in`, body);
     },
 };
 

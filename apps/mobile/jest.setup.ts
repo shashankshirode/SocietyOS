@@ -64,6 +64,10 @@ jest.mock('react-native-reanimated', () => {
     FlatList,
     useSharedValue: (initial: any) => ({ value: initial }),
     useAnimatedStyle: (fn: any) => fn() || {},
+    useAnimatedProps: (fn: any) => fn() || {},
+    createAnimatedComponent: (c: any) => c,
+    interpolate: (value: number, _input: number[], output: number[]) => output[0] ?? value,
+    Extrapolation: { CLAMP: 'clamp', EXTEND: 'extend', IDENTITY: 'identity' },
     useReducedMotion: () => false,
     withTiming: (toValue: any) => toValue,
     withRepeat: (val: any) => val,
@@ -83,8 +87,12 @@ jest.mock('react-native-reanimated', () => {
     FadeOut: createChainableAnimation(),
     FadeInUp: createChainableAnimation(),
     FadeInDown: createChainableAnimation(),
+    FadeInRight: createChainableAnimation(),
+    FadeInLeft: createChainableAnimation(),
     FadeOutUp: createChainableAnimation(),
     FadeOutDown: createChainableAnimation(),
+    ZoomIn: createChainableAnimation(),
+    ZoomOut: createChainableAnimation(),
     SlideInRight: createChainableAnimation(),
     SlideInLeft: createChainableAnimation(),
     SlideOutRight: createChainableAnimation(),
@@ -144,5 +152,114 @@ jest.mock('expo-secure-store', () => {
       store.delete(key);
     }),
     isAvailableAsync: jest.fn(async () => true),
+  };
+});
+
+jest.mock('expo-linear-gradient', () => {
+  const ReactRuntime = jest.requireActual<typeof import('react')>('react');
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    LinearGradient: ({ children, style, ...rest }: any) =>
+      ReactRuntime.createElement(View, { style, ...rest }, children),
+  };
+});
+
+jest.mock('expo-blur', () => {
+  const ReactRuntime = jest.requireActual<typeof import('react')>('react');
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    BlurView: ({ children, style, ...rest }: any) =>
+      ReactRuntime.createElement(View, { style, ...rest }, children),
+  };
+});
+
+jest.mock('expo-haptics', () => ({
+  ImpactFeedbackStyle: { Light: 'light', Medium: 'medium', Heavy: 'heavy' },
+  NotificationFeedbackType: { Success: 'success', Warning: 'warning', Error: 'error' },
+  impactAsync: jest.fn(async () => undefined),
+  notificationAsync: jest.fn(async () => undefined),
+  selectionAsync: jest.fn(async () => undefined),
+}));
+
+jest.mock('expo-font', () => ({
+  useFonts: () => [true, null],
+  loadAsync: jest.fn(async () => undefined),
+  isLoaded: () => true,
+}));
+
+jest.mock('expo-splash-screen', () => ({
+  preventAutoHideAsync: jest.fn(async () => true),
+  hideAsync: jest.fn(async () => true),
+}));
+
+jest.mock('react-native-gesture-handler', () => {
+  const ReactRuntime = jest.requireActual<typeof import('react')>('react');
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  const createGesture = () => {
+    const chain: any = {
+      onBegin: () => chain,
+      onStart: () => chain,
+      onUpdate: () => chain,
+      onEnd: () => chain,
+      onFinalize: () => chain,
+      minDistance: () => chain,
+      enabled: () => chain,
+      activeOffsetY: () => chain,
+      failOffsetX: () => chain,
+    };
+    return chain;
+  };
+  return {
+    GestureHandlerRootView: ({ children, style }: any) =>
+      ReactRuntime.createElement(View, { style }, children),
+    GestureDetector: ({ children }: any) => children,
+    Gesture: {
+      Pan: createGesture,
+      Tap: createGesture,
+      LongPress: createGesture,
+      Simultaneous: (..._g: any[]) => createGesture(),
+    },
+  };
+});
+
+jest.mock('react-native-svg', () => {
+  const ReactRuntime = jest.requireActual<typeof import('react')>('react');
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  const mockSvg = (name: string) => {
+    const Comp = ({ children, ...rest }: any) =>
+      ReactRuntime.createElement(View, { accessibilityLabel: name, ...rest }, children);
+    Comp.displayName = name;
+    return Comp;
+  };
+  const Svg = mockSvg('Svg');
+  return {
+    __esModule: true,
+    default: Svg,
+    Svg,
+    Circle: mockSvg('Circle'),
+    Rect: mockSvg('Rect'),
+    Path: mockSvg('Path'),
+    Line: mockSvg('Line'),
+    Polyline: mockSvg('Polyline'),
+    Polygon: mockSvg('Polygon'),
+    G: mockSvg('G'),
+    Defs: mockSvg('Defs'),
+    LinearGradient: mockSvg('SvgLinearGradient'),
+    Stop: mockSvg('Stop'),
+    Text: mockSvg('SvgText'),
+  };
+});
+
+jest.mock('react-native-qrcode-svg', () => {
+  const ReactRuntime = jest.requireActual<typeof import('react')>('react');
+  const { View, Text } = jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    __esModule: true,
+    default: ({ value }: any) =>
+      ReactRuntime.createElement(
+        View,
+        { testID: 'qr-code-svg' },
+        ReactRuntime.createElement(Text, null, String(value ?? '')),
+      ),
   };
 });

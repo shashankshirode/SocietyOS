@@ -1,7 +1,10 @@
 import { useState } from "react";
 import { AppAlert } from "../../../../ui/modal/AppAlert";
 import { useAuthSession } from "../../../../core/auth/useAuthSession";
+import { useAuth } from "../../../../core/auth/AuthProvider";
+import { runtimePolicy } from "../../../../core/config/runtimePolicy";
 import { clearCurrentSession } from "../../../../core/auth/sessionStore";
+import { rootNavigationRef } from "../../../../app/navigation/rootNavigationRef";
 import type { ResidenceAccessDetail } from "../../../../features/residenceAccess/models/residenceAccess.types";
 import { ResidenceAccessExperienceScreen } from "../../../../features/residenceAccess/screens/ResidenceAccessExperienceScreen";
 import { establishResidentResidenceSession } from "../../../../features/residenceAccess/services/ResidentResidenceSessionService";
@@ -21,6 +24,7 @@ export function ResidentAuthenticationScreen() {
   const [step, setStep] = useState<AuthStep>('welcome');
   const [resident, setResident] = useState<VerifiedResident | null>(null);
   const { startMockSessionForRole } = useAuthSession();
+  const { restoreSession } = useAuth();
 
   const handleGetStarted = () => {
     setStep('login');
@@ -31,7 +35,7 @@ export function ResidentAuthenticationScreen() {
   };
 
   const handleLoginSuccess = async () => {
-    // Session is updated by ResidentLoginScreen via AuthProvider
+    await restoreSession();
   };
 
   const handleRegister = () => {
@@ -39,14 +43,25 @@ export function ResidentAuthenticationScreen() {
   };
 
   const handleOnboardingComplete = async () => {
+    if (runtimePolicy.isApiMode() || runtimePolicy.isProduction()) {
+      await restoreSession();
+      setStep('login');
+      return;
+    }
     await startMockSessionForRole('RESIDENT_OWNER');
+  };
+
+  const handleOpenRoleWorkspace = () => {
+    if (rootNavigationRef.isReady()) {
+      rootNavigationRef.navigate('AppModeSelector');
+    }
   };
 
   const handleNeedHelp = () => {
     AppAlert.alert(
       'Resident Support',
       'For assistance logging in or onboarding to your society, contact support@societyos.in or +91 80000 12345.',
-      [{ text: 'OK' }]
+      [{ text: 'OK' }],
     );
   };
 
@@ -88,6 +103,7 @@ export function ResidentAuthenticationScreen() {
         onSuccess={handleLoginSuccess}
         onRegister={handleRegister}
         onNeedHelp={handleNeedHelp}
+        onOpenWorkspaceSelector={handleOpenRoleWorkspace}
       />
     );
   }
@@ -101,4 +117,3 @@ export function ResidentAuthenticationScreen() {
 }
 
 export default ResidentAuthenticationScreen;
-

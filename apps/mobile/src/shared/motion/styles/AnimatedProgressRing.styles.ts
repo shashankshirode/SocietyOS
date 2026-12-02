@@ -1,29 +1,33 @@
-import { StyleSheet } from "react-native";
+import { StyleSheet } from 'react-native';
+
 export const styles = StyleSheet.create({
-    ring: { alignItems: 'center', justifyContent: 'center', borderWidth: 7 },
-    value: { fontSize: 14, fontWeight: '900' },
-    label: { fontSize: 9, fontWeight: '700', maxWidth: 50 },
+  wrapper: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  centerContent: {
+    position: 'absolute',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+  },
+  value: {
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  label: {
+    fontSize: 9,
+    fontWeight: '700',
+    maxWidth: 54,
+    textAlign: 'center',
+  },
 });
-export function createViewWidthHeightBorderRadiusBorderColorBorderTopColorBorderRightCStyle(widthValue: number, heightValue: number, borderRadiusValue: number, borderColorValue: string, borderTopColorValue: string, borderRightColorValue: string, borderBottomColorValue: string, borderLeftColorValue: string) {
-    return {
-        width: widthValue,
-        height: heightValue,
-        borderRadius: borderRadiusValue,
-        borderColor: borderColorValue,
-        borderTopColor: borderTopColorValue,
-        borderRightColor: borderRightColorValue,
-        borderBottomColor: borderBottomColorValue,
-        borderLeftColor: borderLeftColorValue
-    } as const;
-}
-export function createTextColorStyle(colorValue: string) {
-    return {
-        color: colorValue
-    } as const;
-}
-export function createTextColorStyle2(colorValue: string) {
-    return {
-        color: colorValue
-    } as const;
+
+export function createContainerSizeStyle(size: number) {
+  return { width: size, height: size } as const;
 }
 
+export function createTextColorStyle(colorValue: string) {
+  return { color: colorValue } as const;
+}

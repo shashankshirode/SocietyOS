@@ -1,60 +1,60 @@
-import { ScrollView, Text, View, Pressable } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import Ionicons from "@expo/vector-icons/Ionicons";
-import { Colors } from "../../../shared/constants/colors";
-import { ScreenContainer } from "../../../shared/layouts/ScreenContainer";
-import { StatusBadge } from "../../../shared/components/StatusBadge";
-import { HardwareWarningBanner } from "../components/HardwareWarningBanner";
-import { styles } from "../styles/screens/EvChargingSessionPlaceholderScreen.styles";
-import { useMessages as useGeneratedUiMessages } from "../../../messages/useMessages";
+import React, { useCallback } from 'react';
+import { WorkflowWorkspaceScreen, type WorkflowRecord } from '../../../ui/patterns/WorkflowWorkspaceScreen';
+import { apiClient } from '../../../core/api/apiClient';
+import { getCurrentSession } from '../../../core/auth/sessionMemory';
+
 export function EvChargingSessionPlaceholderScreen({ route, navigation }: LegacyScreenProps) {
-    const localizedUiText = useGeneratedUiMessages().uiLiterals;
-    const { sessionId } = route.params;
-    return (<ScreenContainer>
-      <SafeAreaView style={styles.safe} edges={['top']}>
-        <View style={styles.header}>
-          <Pressable onPress={() => navigation.goBack()} style={styles.backButton}>
-            <Ionicons name="arrow-back" size={24} color={Colors.textPrimary}/>
-          </Pressable>
-          <Text style={styles.title}>{localizedUiText.m_061826898cf5}</Text>
-          <View style={styles.viewWidth}/>
-        </View>
+  const sessionId = route?.params?.sessionId ?? 'EV-BAY-01';
+  const session = getCurrentSession();
 
-        <ScrollView contentContainerStyle={styles.scroll}>
-          <HardwareWarningBanner />
+  const loadChargers = useCallback(async (): Promise<readonly WorkflowRecord[]> => {
+    try {
+      const chargers = await apiClient.get<ReadonlyArray<{ id?: string; name?: string; powerKw?: number; status?: string }>>(
+        '/hardware/ev-chargers/sessions',
+      );
+      if (!Array.isArray(chargers)) return [];
+      return chargers.map((charger, idx) => ({
+        id: charger.id ?? `ev-${idx}`,
+        title: charger.name ?? `EV Fast Charger #${idx + 1}`,
+        subtitle: `${charger.powerKw ?? 22} kW OCPP 2.0 • Bay ${charger.id ?? idx + 1}`,
+        status: charger.status ?? 'AVAILABLE',
+      }));
+    } catch {
+      return [];
+    }
+  }, []);
 
-          <View style={styles.card}>
-            <View style={styles.row}>
-              <Text style={styles.label}>{localizedUiText.m_cb9ac5c561da}</Text>
-              <Text style={styles.value}>{sessionId}</Text>
-            </View>
-            <View style={styles.row}>
-              <Text style={styles.label}>{localizedUiText.m_280eda6fb8fa}</Text>
-              <Text style={styles.value}>{localizedUiText.m_8a5d554e4b1c}</Text>
-            </View>
-            <View style={styles.row}>
-              <Text style={styles.label}>{localizedUiText.m_8ec6f42c4090}</Text>
-              <Text style={styles.value}>{localizedUiText.m_24c69872cb47}</Text>
-            </View>
-            <View style={styles.row}>
-              <Text style={styles.label}>{localizedUiText.m_57c8177ac1f3}</Text>
-              <Text style={styles.value}>{localizedUiText.m_30cc7ce298ef}</Text>
-            </View>
-            <View style={styles.row}>
-              <Text style={styles.label}>{localizedUiText.m_ff9bc45659b9}</Text>
-              <Text style={styles.value}>{localizedUiText.m_1c7e59ae94e0}</Text>
-            </View>
-            <View style={styles.row}>
-              <Text style={styles.label}>{localizedUiText.m_c4554b3210fb}</Text>
-              <Text style={styles.value}>₹277.50</Text>
-            </View>
-            <View style={styles.row}>
-              <Text style={styles.label}>{localizedUiText.m_920e413c7d41}</Text>
-              <StatusBadge moduleType="evcharging" status="IN_PROGRESS"/>
-            </View>
-          </View>
-        </ScrollView>
-      </SafeAreaView>
-    </ScreenContainer>);
+  return (
+    <WorkflowWorkspaceScreen
+      title="EV Charging Session Telemetry"
+      subtitle="Start, monitor, or stop OCPP 2.0 EV charging sessions with automatic unit-bill kWh metering."
+      badgeLabel="OCPP 2.0 LIVE"
+      workflowCode="EV_SESSION"
+      icon="flash-outline"
+      accentColors={['#065F46', '#10B981']}
+      fields={[
+        { key: 'action', label: 'Session Command', options: ['START_SESSION', 'STOP_SESSION', 'RESERVE_BAY'], required: true },
+        { key: 'chargerId', label: 'Charger Bay ID', defaultValue: sessionId, placeholder: 'e.g., EV-BAY-01', required: true },
+        { key: 'unitLabel', label: 'Billing Flat / Unit', defaultValue: session?.unitLabel ?? 'A-1204', required: true },
+        { key: 'limitKwh', label: 'Target Energy Cut-Off (kWh)', defaultValue: '25', keyboardType: 'numeric' },
+      ]}
+      presets={[
+        { label: 'Start 25 kWh Charge', values: { action: 'START_SESSION', chargerId: sessionId, unitLabel: session?.unitLabel ?? 'A-1204', limitKwh: '25' } },
+        { label: 'Stop & Post to Bill', values: { action: 'STOP_SESSION', chargerId: sessionId, unitLabel: session?.unitLabel ?? 'A-1204', limitKwh: '18.5' } },
+      ]}
+      submitLabel="Dispatch OCPP Charger Command"
+      successTitle="EV Charger Session Updated"
+      recordsTitle="Installed Society EV Chargers"
+      onLoadRecords={loadChargers}
+      onSubmit={async (values) => {
+        return apiClient.post<JsonValue>('/hardware/ev-chargers/sessions/start', {
+          chargerId: values.chargerId,
+          command: values.action,
+          unitLabel: values.unitLabel,
+          limitKwh: Number(values.limitKwh || '25'),
+        });
+      }}
+      onBack={() => navigation.goBack()}
+    />
+  );
 }
-

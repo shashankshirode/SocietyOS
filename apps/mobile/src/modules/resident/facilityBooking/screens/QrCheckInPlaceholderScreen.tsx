@@ -1,54 +1,70 @@
-import { useState } from "react";
-import { Text, View, ScrollView } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { ScreenContainer } from "../../../../shared/layouts/ScreenContainer";
-import { ResponsivePageHeader } from "../../../../shared/layouts/ResponsivePageHeader";
-import { useAppTheme } from "../../../../shared/theme/useAppTheme";
-import { AppButton } from "../../../../shared/components/AppButton";
-import { AppCard } from "../../../../shared/cards/AppCard";
-import { StatusBadge } from "../../../../shared/components/StatusBadge";
-import { DataRow } from "../../../../shared/dataDisplay/DataRow";
-import { useFacilityQrCheckIn } from "../hooks/useFacilityQrCheckIn";
-import { styles, createTextColorStyle, createTextColorStyle2, createTextColorStyle3, createTextColorStyle4, createTextColorStyle5, createTextColorStyle6 } from "../styles/screens/QrCheckInPlaceholderScreen.styles";
-import { useMessages as useGeneratedUiMessages } from "../../../../messages/useMessages";
+import React, { useCallback, useState } from 'react';
+import { WorkflowWorkspaceScreen, type WorkflowRecord } from '../../../../ui/patterns/WorkflowWorkspaceScreen';
+import { QrBadgeCard } from '../../../../ui/patterns/QrBadgeCard';
+import { useFacilityQrCheckIn } from '../hooks/useFacilityQrCheckIn';
+import { facilityRepository } from '../data/facility.repository';
+import { getCurrentSession } from '../../../../core/auth/sessionMemory';
+
 export function QrCheckInPlaceholderScreen({ navigation }: NavigationOnlyScreenProps) {
-    const localizedUiText = useGeneratedUiMessages().uiLiterals;
-    const { colors } = useAppTheme();
-    const { submit, isSubmitting } = useFacilityQrCheckIn();
-    const [success, setSuccess] = useState(false);
-    const handleAction = async () => {
-        await submit({ id: 'mock-action-trigger' });
-        setSuccess(true);
-    };
-    return (<ScreenContainer>
-      <SafeAreaView style={styles.safe} edges={['left', 'right']}>
-        <ResponsivePageHeader title={localizedUiText.m_235f04ee4bb5} onBack={() => navigation.goBack()}/>
-        <ScrollView contentContainerStyle={styles.content}>
-          <AppCard style={styles.appCardMarginBottom}>
-            <Text style={[styles.title, createTextColorStyle2(colors.textPrimary)]}>{localizedUiText.m_25f36163b95a}</Text>
-            <Text style={[styles.desc, createTextColorStyle3(colors.textSecondary)]}>{localizedUiText.m_f9d50209372a}</Text>
-            <StatusBadge status="COMPLIANT" label={localizedUiText.m_f4c3461edb4b}/>
-          </AppCard>
+  const { submit } = useFacilityQrCheckIn();
+  const session = getCurrentSession();
+  const [activeBookingId, setActiveBookingId] = useState('CLUBHOUSE-BOOKING-101');
 
-          <AppCard style={styles.appCardMarginBottom2}>
-            <Text style={[styles.sectionTitle, createTextColorStyle4(colors.textPrimary)]}>{localizedUiText.m_1a3171e93781}</Text>
-            <DataRow label={localizedUiText.m_29894a6ccc25} value="FACILITY_QR_CHECK_IN"/>
-            <DataRow label={localizedUiText.m_6d5c369331cb} value="useFacilityQrCheckIn"/>
-            <DataRow label={localizedUiText.m_150f3e5e3c03} value="Show QR check-in placeholder and mark checked-in"/>
-          </AppCard>
+  const loadBookings = useCallback(async (): Promise<readonly WorkflowRecord[]> => {
+    const res = await facilityRepository.getMyBookings({});
+    if (!res.ok) return [];
+    const first = res.data[0];
+    if (first) {
+      setActiveBookingId(first.id);
+    }
+    return res.data.map((booking) => ({
+      id: booking.id,
+      title: `${booking.facilityName} (${booking.slot})`,
+      subtitle: `${booking.date} • Booking ID: ${booking.id}`,
+      status: booking.status,
+    }));
+  }, []);
 
-          <AppCard style={styles.appCardMarginBottom3}>
-            <Text style={[styles.sectionTitle, createTextColorStyle5(colors.textPrimary)]}>{localizedUiText.m_91140c8d1cad}</Text>
-            {success ? (<View style={styles.successBox}>
-                <Text style={createTextColorStyle(colors.success)}>{localizedUiText.m_16df3cae6505}</Text>
-                <AppButton title={localizedUiText.m_daee7606b339} onPress={() => setSuccess(false)}/>
-              </View>) : (<View>
-                <Text style={[styles.actionText, createTextColorStyle6(colors.textPrimary)]}>{localizedUiText.m_8217f94463d1}</Text>
-                <AppButton title={localizedUiText.m_bb791fe68da8} onPress={handleAction} loading={isSubmitting}/>
-              </View>)}
-          </AppCard>
-        </ScrollView>
-      </SafeAreaView>
-    </ScreenContainer>);
+  return (
+    <WorkflowWorkspaceScreen
+      title="Amenity QR Check-In"
+      subtitle="Scan or verify your clubhouse, court, or hall reservation QR pass at the facility kiosk."
+      badgeLabel="AMENITY ACCESS"
+      workflowCode="FACILITY_QR"
+      icon="qr-code-outline"
+      accentColors={['#1D4ED8', '#3B82F6']}
+      topSection={
+        <QrBadgeCard
+          value={`societyos://facility-checkin/${activeBookingId}/${session?.unitId ?? 'A-101'}`}
+          title="Active Facility Entry Pass"
+          codeLabel={activeBookingId}
+          subtitle={`Holder: ${session?.name ?? 'Resident'} • Unit ${session?.unitLabel ?? 'A-101'}`}
+        />
+      }
+      fields={[
+        { key: 'facilityType', label: 'Facility Zone', options: ['CLUBHOUSE', 'TENNIS_COURT', 'SWIMMING_POOL', 'BANQUET_HALL'], required: true },
+        { key: 'bookingId', label: 'Booking Reference ID', defaultValue: activeBookingId, placeholder: 'Enter booking ID', required: true },
+        { key: 'guestCount', label: 'Guests Accompanying', defaultValue: '2', keyboardType: 'numeric' },
+      ]}
+      presets={[
+        { label: 'Clubhouse Morning Slot', values: { facilityType: 'CLUBHOUSE', bookingId: activeBookingId, guestCount: '2' } },
+        { label: 'Banquet Hall Event', values: { facilityType: 'BANQUET_HALL', bookingId: activeBookingId, guestCount: '15' } },
+      ]}
+      submitLabel="Verify QR & Check In"
+      successTitle="Facility Check-In Recorded"
+      recordsTitle="Your Amenity Bookings"
+      onLoadRecords={loadBookings}
+      onSubmit={async (values) => {
+        const bookingId = values.bookingId || activeBookingId;
+        setActiveBookingId(bookingId);
+        return submit({
+          id: bookingId,
+          bookingId,
+          facilityType: values.facilityType ?? 'CLUBHOUSE',
+          guestCount: values.guestCount ?? '1',
+        });
+      }}
+      onBack={() => navigation.goBack()}
+    />
+  );
 }
-

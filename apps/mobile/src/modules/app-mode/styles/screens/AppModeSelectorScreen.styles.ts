@@ -13,8 +13,30 @@ export const styles = StyleSheet.create({
     },
     modeCard: {
         alignItems: 'center',
-        paddingVertical: 24,
+        paddingVertical: 20,
         width: '100%',
+        overflow: 'hidden',
+    },
+    accentRibbon: {
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        right: 0,
+        height: 4,
+    },
+    rolePillRow: {
+        marginTop: 12,
+        paddingHorizontal: 12,
+        paddingVertical: 5,
+        borderRadius: 999,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+    },
+    rolePillText: {
+        fontSize: 11,
+        fontWeight: '700',
+        letterSpacing: 0.4,
     },
     modeTitle: {
         fontWeight: '700',
@@ -56,6 +78,11 @@ export function createAppTextColorStyle3(colorValue: string) {
 export function createAppTextColorStyle4(colorValue: string) {
     return {
         color: colorValue
+    } as const;
+}
+export function createRolePillContainerStyle(backgroundColor: string) {
+    return {
+        backgroundColor
     } as const;
 }
 export function createAppTextColorStyle5(colorValue: string) {

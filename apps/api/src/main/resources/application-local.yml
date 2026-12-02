@@ -11,6 +11,7 @@ spring:
 societyos:
   security:
     dev-auth-enabled: true
+    jwt-secret: ${JWT_SECRET:societyos-dev-local-hmac-secret-2026-change-in-production-32bytes}
 
 logging:
   level:

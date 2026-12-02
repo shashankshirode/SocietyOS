@@ -1,54 +1,65 @@
-import { useState } from "react";
-import { Text, View, ScrollView } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { ScreenContainer } from "../../../../shared/layouts/ScreenContainer";
-import { ResponsivePageHeader } from "../../../../shared/layouts/ResponsivePageHeader";
-import { useAppTheme } from "../../../../shared/theme/useAppTheme";
-import { AppButton } from "../../../../shared/components/AppButton";
-import { AppCard } from "../../../../shared/cards/AppCard";
-import { StatusBadge } from "../../../../shared/components/StatusBadge";
-import { DataRow } from "../../../../shared/dataDisplay/DataRow";
-import { useRfidReadiness } from "../hooks/useRfidReadiness";
-import { styles, createTextColorStyle, createTextColorStyle2, createTextColorStyle3, createTextColorStyle4, createTextColorStyle5, createTextColorStyle6 } from "../styles/screens/RfidReadinessPlaceholderScreen.styles";
-import { useMessages as useGeneratedUiMessages } from "../../../../messages/useMessages";
+import React, { useCallback } from 'react';
+import { WorkflowWorkspaceScreen, type WorkflowRecord } from '../../../../ui/patterns/WorkflowWorkspaceScreen';
+import { useRfidReadiness } from '../hooks/useRfidReadiness';
+import { apiClient } from '../../../../core/api/apiClient';
+import { getCurrentSession } from '../../../../core/auth/sessionMemory';
+
 export function RfidReadinessPlaceholderScreen({ navigation }: NavigationOnlyScreenProps) {
-    const localizedUiText = useGeneratedUiMessages().uiLiterals;
-    const { colors } = useAppTheme();
-    const { submit, isSubmitting } = useRfidReadiness();
-    const [success, setSuccess] = useState(false);
-    const handleAction = async () => {
-        await submit({ id: 'mock-action-trigger' });
-        setSuccess(true);
-    };
-    return (<ScreenContainer>
-      <SafeAreaView style={styles.safe} edges={['left', 'right']}>
-        <ResponsivePageHeader title={localizedUiText.m_b7959490ffa5} onBack={() => navigation.goBack()}/>
-        <ScrollView contentContainerStyle={styles.content}>
-          <AppCard style={styles.appCardMarginBottom}>
-            <Text style={[styles.title, createTextColorStyle2(colors.textPrimary)]}>{localizedUiText.m_25f36163b95a}</Text>
-            <Text style={[styles.desc, createTextColorStyle3(colors.textSecondary)]}>{localizedUiText.m_754208e17410}</Text>
-            <StatusBadge status="COMPLIANT" label={localizedUiText.m_f4c3461edb4b}/>
-          </AppCard>
+  const { submit } = useRfidReadiness();
 
-          <AppCard style={styles.appCardMarginBottom2}>
-            <Text style={[styles.sectionTitle, createTextColorStyle4(colors.textPrimary)]}>{localizedUiText.m_1a3171e93781}</Text>
-            <DataRow label={localizedUiText.m_29894a6ccc25} value="RFID_READINESS"/>
-            <DataRow label={localizedUiText.m_6d5c369331cb} value="useRfidReadiness"/>
-            <DataRow label={localizedUiText.m_150f3e5e3c03} value="Show RFID gate receiver alignment logs"/>
-          </AppCard>
+  const loadRfidTags = useCallback(async (): Promise<readonly WorkflowRecord[]> => {
+    try {
+      const tags = await apiClient.get<ReadonlyArray<{ id?: string; tagCode?: string; vehicleNumber?: string; unitLabel?: string; status?: string }>>(
+        '/hardware/rfid/tags',
+      );
+      if (!Array.isArray(tags)) return [];
+      return tags.map((tag, idx) => ({
+        id: tag.id ?? `rfid-${idx}`,
+        title: `${tag.vehicleNumber ?? 'Vehicle'} • Tag ${tag.tagCode ?? 'FASTAG'}`,
+        subtitle: `Unit ${tag.unitLabel ?? 'A-101'} • Gate UHF Reader`,
+        status: tag.status ?? 'ACTIVE',
+      }));
+    } catch {
+      return [];
+    }
+  }, []);
 
-          <AppCard style={styles.appCardMarginBottom3}>
-            <Text style={[styles.sectionTitle, createTextColorStyle5(colors.textPrimary)]}>{localizedUiText.m_91140c8d1cad}</Text>
-            {success ? (<View style={styles.successBox}>
-                <Text style={createTextColorStyle(colors.success)}>{localizedUiText.m_16df3cae6505}</Text>
-                <AppButton title={localizedUiText.m_daee7606b339} onPress={() => setSuccess(false)}/>
-              </View>) : (<View>
-                <Text style={[styles.actionText, createTextColorStyle6(colors.textPrimary)]}>{localizedUiText.m_9c295c7da017}</Text>
-                <AppButton title={localizedUiText.m_bb791fe68da8} onPress={handleAction} loading={isSubmitting}/>
-              </View>)}
-          </AppCard>
-        </ScrollView>
-      </SafeAreaView>
-    </ScreenContainer>);
+  return (
+    <WorkflowWorkspaceScreen
+      title="RFID & Boom Barrier Tags"
+      subtitle="Enroll windshield UHF/FASTag identifiers and test boom-barrier transponder readiness."
+      badgeLabel="UHF GATE ACCESS"
+      workflowCode="RFID_GATE"
+      icon="radio-outline"
+      accentColors={['#0F766E', '#059669']}
+      fields={[
+        { key: 'gateLane', label: 'Barrier Reader Lane', options: ['MAIN_IN_LANE_1', 'MAIN_OUT_LANE_2', 'BASEMENT_ENTRY'], required: true },
+        { key: 'vehicleNumber', label: 'Vehicle Registration Number', placeholder: 'e.g., MH-02-AB-1234', required: true },
+        { key: 'tagCode', label: 'RFID / FASTag EPC Code', placeholder: 'e.g., EPC-90210-PALM', required: true },
+        { key: 'unitLabel', label: 'Assigned Flat / Unit', defaultValue: getCurrentSession()?.unitLabel ?? 'A-101', required: true },
+      ]}
+      presets={[
+        { label: 'Register Resident SUV', values: { gateLane: 'MAIN_IN_LANE_1', vehicleNumber: 'MH-02-EQ-7788', tagCode: 'EPC-UHF-7788', unitLabel: getCurrentSession()?.unitLabel ?? 'A-101' } },
+        { label: 'Test Basement Reader', values: { gateLane: 'BASEMENT_ENTRY', vehicleNumber: 'MH-02-AB-4410', tagCode: 'EPC-UHF-4410', unitLabel: getCurrentSession()?.unitLabel ?? 'A-101' } },
+      ]}
+      submitLabel="Register Tag & Ping Barrier"
+      successTitle="RFID Tag Enrolled & Tested"
+      recordsTitle="Active Society RFID Tags"
+      onLoadRecords={loadRfidTags}
+      onSubmit={async (values) => {
+        await apiClient.post<JsonValue>('/hardware/rfid/tags', {
+          tagCode: values.tagCode,
+          vehicleNumber: values.vehicleNumber,
+          unitLabel: values.unitLabel,
+          gateLane: values.gateLane,
+        });
+        return submit({
+          id: values.tagCode ?? 'rfid-check',
+          tagCode: values.tagCode ?? '',
+          vehicleNumber: values.vehicleNumber ?? '',
+        });
+      }}
+      onBack={() => navigation.goBack()}
+    />
+  );
 }
-

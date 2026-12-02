@@ -1,7 +1,7 @@
 package com.societyos.society.api.response;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.societyos.society.infrastructure.persistence.SocietyEntity;
+import com.societyos.society.domain.Society;
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record PublicSocietyResponse(
@@ -14,16 +14,16 @@ public record PublicSocietyResponse(
     String imageUrl,
     boolean isVerified
 ) {
-    public static PublicSocietyResponse from(SocietyEntity entity) {
+    public static PublicSocietyResponse from(Society domain) {
         return new PublicSocietyResponse(
-            entity.getId().toString(),
-            entity.getName(),
-            entity.getCity(),
-            entity.getState(),
-            entity.getCategory(),
-            entity.getTotalUnits(),
-            entity.getImageUrl(),
-            entity.isVerified()
+            domain.getId().toString(),
+            domain.getName(),
+            domain.getCity(),
+            domain.getState(),
+            domain.getCategory(),
+            domain.getTotalUnits(),
+            domain.getImageUrl(),
+            domain.isVerified()
         );
     }
 }

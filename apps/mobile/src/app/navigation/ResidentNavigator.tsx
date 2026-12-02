@@ -94,9 +94,13 @@ const BillStack = createNativeStackNavigator<BillStackParamList>();
 const ChatStack = createNativeStackNavigator<ChatStackParamList>();
 const stackScreenOptions = {
     headerShown: false,
-    animation: 'fade' as const,
-    animationDuration: 220,
+    animation: 'slide_from_right' as const,
+    animationDuration: 240,
     showHeader: residentScreenDefaults.showHeader,
+};
+const modalFlowOptions = {
+    animation: 'fade_from_bottom' as const,
+    animationDuration: 260,
 };
 
 function CreateVisitorFromHomeAdapter(props: NativeStackScreenProps<HomeStackParamList, 'CreateVisitorFromHome'>) {
@@ -180,15 +184,15 @@ function HomeStackNavigator() {
       <HomeStack.Screen name="ResidentHome" component={ResidentHomeScreen}/>
       <HomeStack.Screen name="NotificationInbox" component={NotificationInboxCapabilityScreen}/>
       <HomeStack.Screen name="DigitalHomePassport" component={DigitalHomePassportCapabilityScreen}/>
-      <HomeStack.Screen name="CreateVisitorFromHome" component={CreateVisitorFromHomeAdapter}/>
-      <HomeStack.Screen name="CreateComplaintFromHome" component={CreateComplaintFromHomeCapabilityScreen}/>
+      <HomeStack.Screen name="CreateVisitorFromHome" component={CreateVisitorFromHomeAdapter} options={modalFlowOptions}/>
+      <HomeStack.Screen name="CreateComplaintFromHome" component={CreateComplaintFromHomeCapabilityScreen} options={modalFlowOptions}/>
       <HomeStack.Screen name="ComplaintDetailFromHome" component={ComplaintDetailFromHomeCapabilityScreen}/>
       <HomeStack.Screen name="ComplaintReopen" component={ComplaintReopenCapabilityScreen}/>
       <HomeStack.Screen name="ComplaintFeedback" component={ComplaintFeedbackCapabilityScreen}/>
       <HomeStack.Screen name="VisitorDetailFromHome" component={VisitorDetailFromHomeCapabilityScreen}/>
       <HomeStack.Screen name="NoticeListFromHome" component={NoticeListFromHomeCapabilityScreen}/>
       <HomeStack.Screen name="NoticeDetailFromHome" component={NoticeDetailFromHomeCapabilityScreen}/>
-      <HomeStack.Screen name="EmergencySos" component={EmergencySosCapabilityScreen}/>
+      <HomeStack.Screen name="EmergencySos" component={EmergencySosCapabilityScreen} options={modalFlowOptions}/>
       <HomeStack.Screen name="Helpdesk" component={HelpdeskCapabilityScreen}/>
       <HomeStack.Screen name="DocumentVaultHome" component={DocumentVaultCapabilityScreen}/>
       <HomeStack.Screen name="MyDocuments" component={MyDocumentsCapabilityScreen}/>
@@ -252,14 +256,14 @@ function VisitorStackNavigator() {
     return (<VisitorStack.Navigator screenOptions={stackScreenOptions}>
       <VisitorStack.Screen name="VisitorList" component={VisitorListScreen}/>
       <VisitorStack.Screen name="VisitorDetail" component={VisitorDetailScreen}/>
-      <VisitorStack.Screen name="CreateVisitorPass" component={CreateVisitorPassScreen}/>
+      <VisitorStack.Screen name="CreateVisitorPass" component={CreateVisitorPassScreen} options={modalFlowOptions}/>
     </VisitorStack.Navigator>);
 }
 function ComplaintStackNavigator() {
     return (<ComplaintStack.Navigator screenOptions={stackScreenOptions}>
       <ComplaintStack.Screen name="ComplaintList" component={ComplaintListScreen}/>
       <ComplaintStack.Screen name="ComplaintDetail" component={ComplaintDetailScreen}/>
-      <ComplaintStack.Screen name="CreateComplaint" component={CreateComplaintScreen}/>
+      <ComplaintStack.Screen name="CreateComplaint" component={CreateComplaintScreen} options={modalFlowOptions}/>
       <ComplaintStack.Screen name="ComplaintReopen" component={ComplaintReopenScreen}/>
       <ComplaintStack.Screen name="ComplaintFeedback" component={ComplaintFeedbackScreen}/>
     </ComplaintStack.Navigator>);

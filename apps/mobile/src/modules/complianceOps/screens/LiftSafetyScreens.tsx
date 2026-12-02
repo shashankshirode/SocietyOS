@@ -195,7 +195,7 @@ export function LiftCertificateTrackerScreen({ route, navigation }: ComplianceSc
     };
     return (<ScreenContainer edges={['top', 'bottom']}>
       <ResponsivePageHeader title={localizedUiText.m_95849034de4c} subtitle={localizedUiText.m_15f8612c5ddb} onBack={() => navigation.goBack()} rightActions={<AppButton variant="primary" size="sm" title={localizedUiText.m_bd58120758d7} onPress={handleRenew}/>}/>
-      <FlatList data={list} keyExtractor={(item) => item.id} contentContainerStyle={styles.list} showsVerticalScrollIndicator={false} renderItem={({ item }) => (<CertificateExpiryCard cert={item} onPress={() => { }}/>)}/>
+      <FlatList data={list} keyExtractor={(item) => item.id} contentContainerStyle={styles.list} showsVerticalScrollIndicator={false} renderItem={({ item }) => (<CertificateExpiryCard cert={item} onPress={() => handleRenew()}/>)}/>
     </ScreenContainer>);
 }
 export function LiftDowntimeReportScreen({ navigation }: ComplianceScreenProps<'LiftDowntimeReport'>) {
@@ -204,7 +204,7 @@ export function LiftDowntimeReportScreen({ navigation }: ComplianceScreenProps<'
     const list = data || [];
     return (<ScreenContainer edges={['top', 'bottom']}>
       <ResponsivePageHeader title={localizedUiText.m_6285c7add4e2} subtitle={localizedUiText.m_96df3263d215} onBack={() => navigation.goBack()}/>
-      <FlatList data={list} keyExtractor={(item) => item.id} contentContainerStyle={styles.list} showsVerticalScrollIndicator={false} renderItem={({ item }) => (<LiftBreakdownCard breakdown={item} onPress={() => { }}/>)}/>
+      <FlatList data={list} keyExtractor={(item) => item.id} contentContainerStyle={styles.list} showsVerticalScrollIndicator={false} renderItem={({ item }) => (<LiftBreakdownCard breakdown={item} onPress={() => navigation.navigate('LiftDetail', { liftId: item.id })}/>)}/>
     </ScreenContainer>);
 }
 export function LiftSafetyDocumentsScreen({ navigation }: ComplianceScreenProps<'LiftSafetyDocuments'>) {

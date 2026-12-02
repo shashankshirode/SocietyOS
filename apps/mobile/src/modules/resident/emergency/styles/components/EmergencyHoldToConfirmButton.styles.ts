@@ -28,6 +28,18 @@ export const styles = StyleSheet.create({
         justifyContent: 'center',
         overflow: 'hidden',
     },
+    ringWrap: {
+        width: 76,
+        height: 76,
+        alignItems: 'center',
+        justifyContent: 'center',
+        position: 'relative',
+    },
+    ringCenterIcon: {
+        position: 'absolute',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
     progressBarContainer: {
         position: 'absolute',
         bottom: 0,

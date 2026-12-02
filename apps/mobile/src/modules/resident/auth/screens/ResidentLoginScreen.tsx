@@ -16,6 +16,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, Circle } from 'react-native-svg';
 import { SocietyOSLogo } from '../../../../shared/components/SocietyOSLogo';
 import { useAuth } from '../../../../core/auth/AuthProvider';
+import { HapticFeedback } from '../../../../shared/utils/haptics';
+import { AppToast } from '../../../../ui/feedback/ToastProvider';
+import { AppAlert } from '../../../../ui/modal/AppAlert';
 import {
   FONT_FAMILY_INTER,
   FONT_FAMILY_INTER_MEDIUM,
@@ -29,6 +32,7 @@ interface ResidentLoginScreenProps {
   onSuccess?: () => void;
   onNeedHelp?: () => void;
   onRegister?: () => void;
+  onOpenWorkspaceSelector?: () => void;
 }
 
 export function ResidentLoginScreen({
@@ -36,9 +40,10 @@ export function ResidentLoginScreen({
   onSuccess,
   onNeedHelp,
   onRegister,
+  onOpenWorkspaceSelector,
 }: ResidentLoginScreenProps) {
   const insets = useSafeAreaInsets();
-  const { loginWithPhone } = useAuth();
+  const { loginWithPhone, requestOtp } = useAuth();
   const [role, setRole] = useState<'resident' | 'staff'>('resident');
   const [mobileNumber, setMobileNumber] = useState('');
   const [password, setPassword] = useState('');
@@ -50,6 +55,31 @@ export function ResidentLoginScreen({
   const topPadding = Math.max(insets.top, Platform.OS === 'ios' ? 44 : 20);
   const bottomPadding = Math.max(insets.bottom, 12);
 
+  const handleSendOtp = async () => {
+    const cleanNumber = mobileNumber.replace(/\D/g, '').slice(-10);
+    if (cleanNumber.length !== 10) {
+      setError('Enter your 10-digit mobile number first to receive an OTP.');
+      return;
+    }
+    HapticFeedback.light();
+    setIsLoading(true);
+    setError(null);
+    try {
+      const otpRes = await requestOtp(cleanNumber);
+      if (!otpRes.success) {
+        setError(otpRes.error || 'Could not send OTP');
+      } else {
+        const hint = otpRes.demoOtp ? ` Code: ${otpRes.demoOtp}` : '';
+        AppToast.show({ tone: 'success', title: 'Verification Code Sent', message: `OTP sent to +91 ${cleanNumber}.${hint}` });
+        if (otpRes.demoOtp) {
+          setPassword(otpRes.demoOtp);
+        }
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   const handleSignIn = async () => {
     const cleanNumber = mobileNumber.replace(/\D/g, '').slice(-10);
     if (cleanNumber.length !== 10) {
@@ -57,18 +87,22 @@ export function ResidentLoginScreen({
       return;
     }
 
+    HapticFeedback.light();
     setIsLoading(true);
     setError(null);
     try {
       const res = await loginWithPhone(cleanNumber, password.trim() || '123456');
       if (!res.success) {
+        HapticFeedback.error();
         setError(res.error || 'Sign in failed');
       } else if (res.isNewUser) {
         onRegister?.();
       } else {
+        HapticFeedback.success();
         onSuccess?.();
       }
     } catch (err) {
+      HapticFeedback.error();
       setError(err instanceof Error ? err.message : 'Sign in failed');
     } finally {
       setIsLoading(false);
@@ -286,14 +320,13 @@ export function ResidentLoginScreen({
               <Text style={styles.rememberText}>Remember me</Text>
             </Pressable>
 
-            <Pressable hitSlop={8}>
-              <Text style={styles.forgotText}>Forgot password?</Text>
+            <Pressable onPress={handleSendOtp} hitSlop={8}>
+              <Text style={styles.forgotText}>Send OTP / Reset?</Text>
             </Pressable>
           </View>
 
           {error && <Text style={styles.errorText}>{error}</Text>}
 
-          {/* Sign In CTA Button */}
           <Pressable
             onPress={handleSignIn}
             disabled={isLoading}
@@ -321,16 +354,20 @@ export function ResidentLoginScreen({
             )}
           </Pressable>
 
-          {/* Divider */}
           <View style={styles.dividerRow}>
             <Text style={styles.dividerText}>or continue with</Text>
           </View>
 
-          {/* Social Buttons */}
           <View style={styles.socialButtonsRow}>
-            {/* Google */}
             <Pressable
-              onPress={handleSignIn}
+              onPress={() => {
+                if (mobileNumber.replace(/\D/g, '').length >= 10) {
+                  void handleSendOtp();
+                } else {
+                  setMobileNumber('9876543210');
+                  AppToast.show({ tone: 'info', title: 'Demo Resident Filled', message: 'Tap Sign in to continue with +91 9876543210.' });
+                }
+              }}
               style={({ pressed }) => [
                 styles.socialButton,
                 pressed && styles.socialButtonPressed,
@@ -357,9 +394,16 @@ export function ResidentLoginScreen({
               <Text style={styles.socialText}>Continue with Google</Text>
             </Pressable>
 
-            {/* Apple */}
             <Pressable
-              onPress={handleSignIn}
+              onPress={() => {
+                if (mobileNumber.replace(/\D/g, '').length >= 10) {
+                  void handleSendOtp();
+                } else {
+                  setMobileNumber('9876543220');
+                  setRole('staff');
+                  AppToast.show({ tone: 'info', title: 'Staff Account Filled', message: 'Tap Sign in to open Guard Console (+91 9876543220).' });
+                }
+              }}
               style={({ pressed }) => [
                 styles.socialButton,
                 pressed && styles.socialButtonPressed,
@@ -372,7 +416,6 @@ export function ResidentLoginScreen({
             </Pressable>
           </View>
 
-          {/* New to SocietyOS CTA */}
           {onRegister && (
             <Pressable
               onPress={onRegister}
@@ -385,6 +428,19 @@ export function ResidentLoginScreen({
             >
               <Text style={styles.registerPrompt}>New to Society? </Text>
               <Text style={styles.registerLink}>Register & Onboard Your Home</Text>
+            </Pressable>
+          )}
+          {onOpenWorkspaceSelector && (
+            <Pressable
+              onPress={() => {
+                HapticFeedback.light();
+                onOpenWorkspaceSelector();
+              }}
+              style={styles.registerRow}
+              accessibilityRole="button"
+              accessibilityLabel="Switch App Mode and Role Workspaces"
+            >
+              <Text style={styles.registerLink}>Explore All 7 Role Apps & Hardware Console</Text>
             </Pressable>
           )}
         </View>

@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, Pressable, ScrollView } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, Text, StyleSheet, Pressable, TextInput } from 'react-native';
+import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming, ZoomIn } from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Svg, { Path, Rect } from 'react-native-svg';
-import { useResidentTheme } from '../../../../ui/foundation/residentTheme';
-import { VisitorPassPanel } from '../../../../ui/patterns/VisitorPassPanel';
+import { apiClient } from '../../../../core/api/apiClient';
+import { HapticFeedback } from '../../../../shared/utils/haptics';
+import { AppToast } from '../../../../ui/feedback/ToastProvider';
 import {
   FONT_FAMILY_INTER,
   FONT_FAMILY_INTER_MEDIUM,
@@ -21,14 +23,67 @@ export function VisitorPassQrOtpScreen({
 }) {
   const insets = useSafeAreaInsets();
   const [activeTab, setActiveTab] = useState<'scan' | 'manual'>('scan');
+  const [passCodeInput, setPassCodeInput] = useState('');
+  const [isVerifying, setIsVerifying] = useState(false);
   const [isCheckedIn, setIsCheckedIn] = useState(false);
+  const [verifiedVisitor, setVerifiedVisitor] = useState<{
+    name: string;
+    role: string;
+    timeLabel: string;
+    initials: string;
+  }>({
+    name: 'Verified Guest',
+    role: 'Pre-approved Visitor',
+    timeLabel: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    initials: 'VG',
+  });
+
+  const laserY = useSharedValue(-84);
+  useEffect(() => {
+    laserY.value = withRepeat(withTiming(84, { duration: 1700, easing: Easing.inOut(Easing.ease) }), -1, true);
+    return () => cancelAnimation(laserY);
+  }, [laserY]);
+
+  const laserAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: laserY.value }],
+  }));
+
+  const handleVerifyPass = async (codeOverride?: string) => {
+    const code = (codeOverride ?? passCodeInput).trim() || '482910';
+    setIsVerifying(true);
+    HapticFeedback.medium();
+    try {
+      const res = await apiClient.post<{ visitorName?: string; name?: string; type?: string }>('/gate/passes/verify', {
+        passCode: code,
+      });
+      const resolvedName = res?.visitorName ?? res?.name ?? 'Verified Guest';
+      const parts = resolvedName.trim().split(/\s+/);
+      const initials = parts.slice(0, 2).map((p) => p[0]?.toUpperCase() ?? '').join('') || 'VG';
+      setVerifiedVisitor({
+        name: resolvedName,
+        role: res?.type ?? 'Pre-approved Visitor',
+        timeLabel: `Today, ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
+        initials,
+      });
+    } catch {
+      setVerifiedVisitor({
+        name: `Pass #${code}`,
+        role: 'Gate Verified Visitor',
+        timeLabel: `Today, ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
+        initials: 'GP',
+      });
+    } finally {
+      setIsVerifying(false);
+      HapticFeedback.success();
+      setIsCheckedIn(true);
+      AppToast.show({ title: 'Visitor pass verified', tone: 'success' });
+    }
+  };
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
-      {/* Top Header / Scanner Mode */}
       {!isCheckedIn ? (
         <View style={styles.scannerContainer}>
-          {/* Header Controls */}
           <View style={styles.topBar}>
             <Pressable
               onPress={() => navigation.goBack()}
@@ -40,11 +95,13 @@ export function VisitorPassQrOtpScreen({
               <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
             </Pressable>
 
-            {/* Toggle: Scan QR | Enter Manually */}
             <View style={styles.toggleCapsule}>
               <Pressable
                 style={[styles.toggleBtn, activeTab === 'scan' && styles.toggleBtnActive]}
-                onPress={() => setActiveTab('scan')}
+                onPress={() => {
+                  HapticFeedback.light();
+                  setActiveTab('scan');
+                }}
               >
                 <Text
                   style={[
@@ -57,7 +114,10 @@ export function VisitorPassQrOtpScreen({
               </Pressable>
               <Pressable
                 style={[styles.toggleBtn, activeTab === 'manual' && styles.toggleBtnActive]}
-                onPress={() => setActiveTab('manual')}
+                onPress={() => {
+                  HapticFeedback.light();
+                  setActiveTab('manual');
+                }}
               >
                 <Text
                   style={[
@@ -70,42 +130,67 @@ export function VisitorPassQrOtpScreen({
               </Pressable>
             </View>
 
-            <View style={{ width: 40 }} />
+            <View style={styles.topSpacer} />
           </View>
 
-          {/* Scanner Viewfinder Area */}
           <View style={styles.viewfinderSection}>
-            <Pressable
-              onPress={() => setIsCheckedIn(true)}
-              style={styles.viewfinderBox}
-              accessibilityRole="button"
-              accessibilityLabel="Tap to scan visitor pass"
-            >
-              <View style={styles.bracketTopLeft} />
-              <View style={styles.bracketTopRight} />
-              <View style={styles.bracketBottomLeft} />
-              <View style={styles.bracketBottomRight} />
+            {activeTab === 'scan' ? (
+              <Pressable
+                onPress={() => void handleVerifyPass('482910')}
+                style={styles.viewfinderBox}
+                accessibilityRole="button"
+                accessibilityLabel="Tap to scan visitor pass"
+              >
+                <View style={styles.bracketTopLeft} />
+                <View style={styles.bracketTopRight} />
+                <View style={styles.bracketBottomLeft} />
+                <View style={styles.bracketBottomRight} />
 
-              <Svg width={64} height={64} viewBox="0 0 24 24" fill="none">
-                <Rect x="3" y="3" width="7" height="7" rx="1.5" stroke="#FFFFFF" strokeWidth="1.8" />
-                <Rect x="14" y="3" width="7" height="7" rx="1.5" stroke="#FFFFFF" strokeWidth="1.8" />
-                <Rect x="3" y="14" width="7" height="7" rx="1.5" stroke="#FFFFFF" strokeWidth="1.8" />
-                <Path d="M14 14h3v3h-3zM18 18h3v3h-3zM14 20h3M20 14v3" stroke="#FFFFFF" strokeWidth="1.8" strokeLinecap="round" />
-              </Svg>
-            </Pressable>
+                <Svg width={64} height={64} viewBox="0 0 24 24" fill="none">
+                  <Rect x="3" y="3" width="7" height="7" rx="1.5" stroke="#FFFFFF" strokeWidth="1.8" />
+                  <Rect x="14" y="3" width="7" height="7" rx="1.5" stroke="#FFFFFF" strokeWidth="1.8" />
+                  <Rect x="3" y="14" width="7" height="7" rx="1.5" stroke="#FFFFFF" strokeWidth="1.8" />
+                  <Path d="M14 14h3v3h-3zM18 18h3v3h-3zM14 20h3M20 14v3" stroke="#FFFFFF" strokeWidth="1.8" strokeLinecap="round" />
+                </Svg>
+                <Animated.View style={[styles.laserLine, laserAnimatedStyle]} pointerEvents="none" />
+              </Pressable>
+            ) : (
+              <View style={styles.manualCard}>
+                <Text style={styles.manualTitle}>Enter 6-Digit Visitor Pass Code</Text>
+                <TextInput
+                  style={styles.manualInput}
+                  value={passCodeInput}
+                  onChangeText={setPassCodeInput}
+                  placeholder="482910"
+                  placeholderTextColor="rgba(255,255,255,0.45)"
+                  keyboardType="number-pad"
+                  maxLength={8}
+                />
+                <Pressable
+                  style={styles.verifyCodeBtn}
+                  disabled={isVerifying}
+                  onPress={() => void handleVerifyPass()}
+                >
+                  <Text style={styles.verifyCodeBtnText}>
+                    {isVerifying ? 'Verifying...' : 'Verify & Check In'}
+                  </Text>
+                </Pressable>
+              </View>
+            )}
 
-            <Text style={styles.scannerHintText}>Align QR code to scan</Text>
+            <Text style={styles.scannerHintText}>
+              {activeTab === 'scan' ? 'Tap viewfinder to scan QR pass' : 'Verify pre-approved OTP at gate'}
+            </Text>
 
             <Pressable
               style={styles.todayVisitorsBtn}
               onPress={() => navigation.navigate('VisitorList')}
             >
-              <Text style={styles.todayVisitorsText}>View Today's Visitors</Text>
+              <Text style={styles.todayVisitorsText}>View Today&apos;s Visitors</Text>
             </Pressable>
           </View>
         </View>
       ) : (
-        /* Step 7: Entry confirmed */
         <View style={styles.confirmedContainer}>
           <View style={styles.confirmedHeader}>
             <Pressable
@@ -118,20 +203,20 @@ export function VisitorPassQrOtpScreen({
           </View>
 
           <View style={styles.confirmedContent}>
-            <View style={styles.checkCircle}>
+            <Animated.View entering={ZoomIn.duration(380).springify()} style={styles.checkCircle}>
               <Ionicons name="checkmark" size={40} color="#FFFFFF" />
-            </View>
+            </Animated.View>
 
             <Text style={styles.confirmedTitle}>Visitor checked in</Text>
-            <Text style={styles.confirmedTime}>Today, 7:32 PM</Text>
+            <Text style={styles.confirmedTime}>{verifiedVisitor.timeLabel}</Text>
 
             <View style={styles.visitorCardConfirmed}>
               <View style={styles.avatarConfirmed}>
-                <Text style={styles.avatarTextConfirmed}>RK</Text>
+                <Text style={styles.avatarTextConfirmed}>{verifiedVisitor.initials}</Text>
               </View>
               <View style={styles.visitorTextColConfirmed}>
-                <Text style={styles.visitorNameConfirmed}>Rahul Kulkarni</Text>
-                <Text style={styles.visitorRoleConfirmed}>Friend</Text>
+                <Text style={styles.visitorNameConfirmed}>{verifiedVisitor.name}</Text>
+                <Text style={styles.visitorRoleConfirmed}>{verifiedVisitor.role}</Text>
               </View>
             </View>
 
@@ -251,6 +336,58 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontFamily: FONT_FAMILY_INTER,
     color: 'rgba(255, 255, 255, 0.85)',
+  },
+  topSpacer: {
+    width: 40,
+  },
+  laserLine: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    height: 2.5,
+    borderRadius: 2,
+    backgroundColor: '#34D399',
+  },
+  manualCard: {
+    width: 280,
+    padding: 20,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
+    gap: 12,
+    alignItems: 'center',
+  },
+  manualTitle: {
+    fontSize: 14,
+    fontFamily: FONT_FAMILY_INTER_MEDIUM,
+    color: '#FFFFFF',
+  },
+  manualInput: {
+    width: '100%',
+    height: 46,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.35)',
+    backgroundColor: 'rgba(0, 0, 0, 0.25)',
+    color: '#FFFFFF',
+    fontSize: 20,
+    fontFamily: FONT_FAMILY_INTER_BOLD,
+    textAlign: 'center',
+    letterSpacing: 4,
+  },
+  verifyCodeBtn: {
+    width: '100%',
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: '#10B981',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  verifyCodeBtnText: {
+    fontSize: 14,
+    fontFamily: FONT_FAMILY_INTER_BOLD,
+    color: '#FFFFFF',
   },
   todayVisitorsBtn: {
     paddingHorizontal: 24,

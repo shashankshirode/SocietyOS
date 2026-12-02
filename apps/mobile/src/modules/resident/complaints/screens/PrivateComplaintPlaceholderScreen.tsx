@@ -1,36 +1,65 @@
-import { View, ScrollView } from "react-native";
-import Ionicons from "@expo/vector-icons/Ionicons";
-import { useResidentTheme } from "../../../../ui/foundation/residentTheme";
-import { ResidentPageHeader } from "../../../../ui/patterns/ResidentPageHeader";
-import { PrivacyNoticePanel } from "../../../../ui/patterns/PrivacyNoticePanel";
-import { SafeText } from "../../../../shared/components/SafeText";
-import { AppButton } from "../../../../shared/components/AppButton";
-import { styles, createSafeTextColorStyle, createViewBackgroundColorStyle } from "../styles/screens/PrivateComplaintPlaceholderScreen.styles";
-import { useMessages as useGeneratedUiMessages } from "../../../../messages/useMessages";
-import { getActiveUiLiteral } from "../../../../shared/localization/activeUiLiteral";
+import React from 'react';
+import { PrivacyNoticePanel } from '../../../../ui/patterns/PrivacyNoticePanel';
+import { WorkflowWorkspaceScreen } from '../../../../ui/patterns/WorkflowWorkspaceScreen';
+import { usePrivateComplaint } from '../hooks/usePrivateComplaint';
+import { apiClient } from '../../../../core/api/apiClient';
+import type { ComplaintCategory } from '../../../../shared/types/complaint.types';
+
 export function PrivateComplaintPlaceholderScreen({ navigation }: NavigationOnlyScreenProps) {
-    const localizedUiText = useGeneratedUiMessages().uiLiterals;
-    const theme = useResidentTheme();
-    return (<View style={[styles.root, createViewBackgroundColorStyle(theme.background)]}>
-      <ResidentPageHeader title={localizedUiText.m_e73d55170afc}/>
+  const { submit } = usePrivateComplaint();
 
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        <View style={styles.header}>
-          <Ionicons name="eye-off-outline" size={48} color={theme.accent}/>
-          <SafeText variant="bodyStrong" style={createSafeTextColorStyle(theme.textPrimary)} align="center">{localizedUiText.m_371e012b81d8}</SafeText>
-          <SafeText variant="caption" color="secondary" align="center">{localizedUiText.m_4681c9493a4d}</SafeText>
-        </View>
-
-        <PrivacyNoticePanel title={localizedUiText.m_97fa0e0db0fa} description={localizedUiText.m_3946b1702ffb} points={[
-            getActiveUiLiteral("m_93f50f043141"),
-            getActiveUiLiteral("m_bd850f6622f1"),
-            getActiveUiLiteral("m_8f34ad2a1875"),
-        ]}/>
-
-        <View style={styles.action}>
-          <AppButton title={localizedUiText.m_dba374edce89} onPress={() => navigation.navigate('CreateComplaint')} iconLeft={<Ionicons name="checkmark-circle-outline" size={18} color={theme.selectedForeground}/>}/>
-        </View>
-      </ScrollView>
-    </View>);
+  return (
+    <WorkflowWorkspaceScreen
+      title="Confidential Grievance Desk"
+      subtitle="Submit sensitive security, harassment, or governance complaints visible strictly to authorized committee stewards."
+      badgeLabel="CONFIDENTIAL"
+      workflowCode="PRIV_DESK"
+      icon="eye-off-outline"
+      accentColors={['#4C1D95', '#7C3AED']}
+      topSection={
+        <PrivacyNoticePanel
+          title="Zero Resident Directory Exposure"
+          description="Private grievances bypass the shared society feed and are routed only to the Secretary & Ombudsman."
+          points={[
+            'Identity masked from neighbour feeds',
+            'Immutable escalation audit trail',
+            'Direct encrypted status notifications',
+          ]}
+        />
+      }
+      fields={[
+        { key: 'category', label: 'Confidential Category', options: ['SECURITY', 'HOUSEKEEPING', 'NOISE', 'PARKING', 'OTHER'], required: true },
+        { key: 'severity', label: 'Urgency', options: ['HIGH', 'MEDIUM', 'LOW'], required: true },
+        { key: 'title', label: 'Subject Summary', placeholder: 'Brief confidential subject', required: true },
+        { key: 'description', label: 'Detailed Description', placeholder: 'Describe the concern clearly...', multiline: true, required: true },
+      ]}
+      presets={[
+        { label: 'Guard Conduct Report', values: { category: 'SECURITY', severity: 'HIGH', title: 'Late-night lobby protocol lapse', description: 'Visitor allowed past boom barrier without flat confirmation at 11:45 PM.' } },
+        { label: 'Noise & Privacy Report', values: { category: 'NOISE', severity: 'MEDIUM', title: 'Confidential disturbance escalation', description: 'Requesting committee steward review for recurring quiet-hour violation.' } },
+      ]}
+      submitLabel="Submit Confidential Grievance"
+      successTitle="Confidential Case Logged"
+      onSubmit={async (values) => {
+        const res = await apiClient.post<JsonValue>('/complaints', {
+          category: values.category,
+          priority: values.severity,
+          title: values.title,
+          description: values.description,
+          isPrivate: true,
+        });
+        await submit({
+          title: values.title ?? 'Private Grievance',
+          description: values.description ?? '',
+          category: (values.category ?? 'SECURITY') as ComplaintCategory,
+          priority: values.severity === 'HIGH' ? 'HIGH' : values.severity === 'LOW' ? 'LOW' : 'MEDIUM',
+          location: 'Confidential Wing',
+          isPrivate: true,
+        });
+        return res;
+      }}
+      onBack={() => navigation.goBack()}
+    />
+  );
 }
+
 export default PrivateComplaintPlaceholderScreen;

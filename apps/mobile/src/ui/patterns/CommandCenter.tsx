@@ -29,10 +29,11 @@ export interface CommandCenterProps {
     feedItems?: ActivityItem[];
     emptyTitle?: string;
     emptySubtitle?: string;
+    visualHeader?: React.ReactNode;
     children?: React.ReactNode;
     testID?: string;
 }
-export function CommandCenter({ role, title, subtitle, contextItems, metrics = [], actions = [], feedTitle = getActiveUiLiteral("m_9ef7d438ce5b"), feedItems = [], emptyTitle, emptySubtitle, children, testID, }: CommandCenterProps) {
+export function CommandCenter({ role, title, subtitle, contextItems, metrics = [], actions = [], feedTitle = getActiveUiLiteral("m_9ef7d438ce5b"), feedItems = [], emptyTitle, emptySubtitle, visualHeader, children, testID, }: CommandCenterProps) {
     const localizedUiText = useGeneratedUiMessages().uiLiterals;
     const { colors } = useAppTheme();
     return (<View style={[styles.root, createViewBackgroundColorStyle(colors.background)]} {...includeWhenPresent("testID", testID)}>
@@ -44,6 +45,12 @@ export function CommandCenter({ role, title, subtitle, contextItems, metrics = [
 
         
         <View style={styles.body}>
+          {visualHeader ? (
+            <>
+              {visualHeader}
+              <View style={styles.sectionGap}/>
+            </>
+          ) : null}
           
           {actions.length > 0 && (<Animated.View {...(FadeInDown?.delay ? { entering: FadeInDown.delay(100).duration(350) } : {})}>
               <SectionHeader title={localizedUiText.m_2cc2b6f7f200}/>

@@ -1,54 +1,33 @@
-import { useState } from "react";
-import { Text, View, ScrollView } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { ScreenContainer } from "../../../shared/layouts/ScreenContainer";
-import { ResponsivePageHeader } from "../../../shared/layouts/ResponsivePageHeader";
-import { useAppTheme } from "../../../shared/theme/useAppTheme";
-import { AppButton } from "../../../shared/components/AppButton";
-import { AppCard } from "../../../shared/cards/AppCard";
-import { StatusBadge } from "../../../shared/components/StatusBadge";
-import { DataRow } from "../../../shared/dataDisplay/DataRow";
-import { useDebrisClearanceChecklist } from "../hooks/useDebrisClearanceChecklist";
-import { styles, createTextColorStyle, createTextColorStyle2, createTextColorStyle3, createTextColorStyle4, createTextColorStyle5, createTextColorStyle6 } from "../styles/screens/DebrisClearanceChecklistScreen.styles";
-import { useMessages as useGeneratedUiMessages } from "../../../messages/useMessages";
+import React from 'react';
+import { WorkflowWorkspaceScreen, type WorkflowRecord } from '../../../ui/patterns/WorkflowWorkspaceScreen';
+import { useDebrisClearanceChecklist } from '../hooks/useDebrisClearanceChecklist';
+
 export function DebrisClearanceChecklistScreen({ navigation }: NavigationOnlyScreenProps) {
-    const localizedUiText = useGeneratedUiMessages().uiLiterals;
-    const { colors } = useAppTheme();
-    const { submit, isSubmitting } = useDebrisClearanceChecklist();
-    const [success, setSuccess] = useState(false);
-    const handleAction = async () => {
-        await submit({ id: 'mock-action-trigger' });
-        setSuccess(true);
-    };
-    return (<ScreenContainer>
-      <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
-        <ResponsivePageHeader title={localizedUiText.m_8d96cbb1802b} onBack={() => navigation.goBack()}/>
-        <ScrollView contentContainerStyle={styles.content}>
-          <AppCard style={styles.appCardMarginBottom}>
-            <Text style={[styles.title, createTextColorStyle2(colors.textPrimary)]}>{localizedUiText.m_25f36163b95a}</Text>
-            <Text style={[styles.desc, createTextColorStyle3(colors.textSecondary)]}>{localizedUiText.m_9d2555bd3546}</Text>
-            <StatusBadge status="COMPLIANT" label={localizedUiText.m_f4c3461edb4b}/>
-          </AppCard>
+  const { submit } = useDebrisClearanceChecklist();
 
-          <AppCard style={styles.appCardMarginBottom2}>
-            <Text style={[styles.sectionTitle, createTextColorStyle4(colors.textPrimary)]}>{localizedUiText.m_1a3171e93781}</Text>
-            <DataRow label={localizedUiText.m_29894a6ccc25} value="DEBRIS_CLEARANCE_CHECKLIST"/>
-            <DataRow label={localizedUiText.m_6d5c369331cb} value="useDebrisClearanceChecklist"/>
-            <DataRow label={localizedUiText.m_150f3e5e3c03} value="Mark debris clearance items completed"/>
-          </AppCard>
-
-          <AppCard style={styles.appCardMarginBottom3}>
-            <Text style={[styles.sectionTitle, createTextColorStyle5(colors.textPrimary)]}>{localizedUiText.m_91140c8d1cad}</Text>
-            {success ? (<View style={styles.successBox}>
-                <Text style={createTextColorStyle(colors.success)}>{localizedUiText.m_16df3cae6505}</Text>
-                <AppButton title={localizedUiText.m_daee7606b339} onPress={() => setSuccess(false)}/>
-              </View>) : (<View>
-                <Text style={[styles.actionText, createTextColorStyle6(colors.textPrimary)]}>{localizedUiText.m_8cbed65bb22a}</Text>
-                <AppButton title={localizedUiText.m_bb791fe68da8} onPress={handleAction} loading={isSubmitting}/>
-              </View>)}
-          </AppCard>
-        </ScrollView>
-      </SafeAreaView>
-    </ScreenContainer>);
+  return (
+    <WorkflowWorkspaceScreen
+      title="Debris Clearance Checklist"
+      subtitle="Manage and sync debris clearance checklist records directly with your live SocietyOS ledger."
+      badgeLabel="COMPLIANCE OPS"
+      workflowCode="DEBRIS_CLEAR"
+      icon="shield-checkmark-outline"
+      accentColors={['#991B1B', '#DC2626']}
+      fields={[
+        { key: 'category', label: 'Compliance Type', options: ['CONTRACTOR_PASS', 'RENOVATION', 'DEBRIS_CLEARANCE', 'RULE_AUDIT'], required: true },
+        { key: 'unitLabel', label: 'Flat / Unit', placeholder: 'e.g., A-1204', required: true },
+        { key: 'vendorOrParty', label: 'Contractor / Party Name', placeholder: 'Full name or company', required: true },
+        { key: 'notes', label: 'Inspection / Permit Notes', placeholder: 'Enter checklist verification or conditions...', multiline: true }
+      ]}
+      submitLabel="Save Debris Clearance Checklist"
+      successTitle="Debris Clearance Checklist Saved"
+      recordsTitle="Recent Debris Clearance Checklist Records"
+      
+      onSubmit={async (values) => {
+        const res = await submit(values);
+        return (res ?? { ok: true }) as JsonValue;
+      }}
+      onBack={() => navigation.goBack()}
+    />
+  );
 }
-

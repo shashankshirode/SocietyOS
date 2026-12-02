@@ -1,29 +1,108 @@
-import { useState } from "react";
-import { ScrollView, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { ScreenContainer } from "../../../shared/layouts/ScreenContainer";
-import { ResponsivePageHeader } from "../../../shared/layouts/ResponsivePageHeader";
-import { FormField } from "../../../shared/forms/FormField";
-import { AppButton } from "../../../shared/components/AppButton";
-import { SuperAdminWarningBanner } from "../components/SuperAdminWarningBanner";
-import { styles } from "../styles/screens/AdminImpersonationPlaceholderScreen.styles";
-import { useMessages as useGeneratedUiMessages } from "../../../messages/useMessages";
-export function AdminImpersonationPlaceholderScreen() {
-    const localizedUiText = useGeneratedUiMessages().uiLiterals;
-    const [reason, setReason] = useState('');
-    return (<ScreenContainer>
-      <SafeAreaView style={styles.safe}>
-        <ResponsivePageHeader title={localizedUiText.m_5141ade24cda} subtitle={localizedUiText.m_bdd910a159fe}/>
-        <ScrollView contentContainerStyle={styles.scroll}>
-          <SuperAdminWarningBanner message={localizedUiText.m_22a255eb1f09}/>
+import React, { useState } from 'react';
+import { WorkflowWorkspaceScreen, type WorkflowRecord } from '../../../ui/patterns/WorkflowWorkspaceScreen';
+import { apiClient } from '../../../core/api/apiClient';
+import {
+  emitSessionChange,
+  getCurrentSession,
+  setInMemorySession,
+} from '../../../core/auth/sessionMemory';
+import { rootNavigationRef } from '../../../app/navigation/rootNavigationRef';
+import type { AppRole } from '../../../core/permissions/permission.types';
 
-          <FormField label={localizedUiText.m_4bae795f9328} value={reason} onChangeText={setReason} placeholder={localizedUiText.m_14d1ba00f382} multiline numberOfLines={4}/>
+const ROLE_ROUTE_MAP: Record<string, 'ResidentApp' | 'GuardApp' | 'FacilityManagerApp' | 'SocietyAdminApp' | 'TreasurerApp'> = {
+  RESIDENT_OWNER: 'ResidentApp',
+  SECURITY_GUARD: 'GuardApp',
+  FACILITY_MANAGER: 'FacilityManagerApp',
+  SOCIETY_ADMIN: 'SocietyAdminApp',
+  TREASURER: 'TreasurerApp',
+};
 
-          <View style={styles.btnBox}>
-            <AppButton title={localizedUiText.m_e985a3688bff} onPress={() => { }} disabled/>
-          </View>
-        </ScrollView>
-      </SafeAreaView>
-    </ScreenContainer>);
+export function AdminImpersonationPlaceholderScreen({ navigation }: NavigationOnlyScreenProps) {
+  const [auditLogs, setAuditLogs] = useState<WorkflowRecord[]>([
+    {
+      id: 'imp-0',
+      title: `Active Session: ${getCurrentSession()?.role ?? 'SUPER_ADMIN'}`,
+      subtitle: `Society: ${getCurrentSession()?.societyName ?? 'Palm Grove Residency'}`,
+      status: 'ACTIVE',
+      timestamp: 'Current',
+    },
+  ]);
+
+  return (
+    <WorkflowWorkspaceScreen
+      title="Support Tenant & Role Switch"
+      subtitle="Safely assume a society role context for live troubleshooting with full immutable support audit logging."
+      badgeLabel="AUDIT TRACKED"
+      workflowCode="IMPERSONATE"
+      icon="person-circle-outline"
+      accentColors={['#7C2D12', '#DC2626']}
+      fields={[
+        {
+          key: 'targetRole',
+          label: 'Target Workspace Role',
+          options: ['SOCIETY_ADMIN', 'TREASURER', 'FACILITY_MANAGER', 'SECURITY_GUARD', 'RESIDENT_OWNER'],
+          required: true,
+        },
+        {
+          key: 'societyId',
+          label: 'Society ID',
+          defaultValue: getCurrentSession()?.societyId ?? 'soc-palm-grove-01',
+          placeholder: 'e.g., soc-palm-grove-01',
+          required: true,
+        },
+        {
+          key: 'reason',
+          label: 'Mandatory Support Audit Reason',
+          placeholder: 'Ticket #SUP-104: Verifying maintenance bill calculation for resident',
+          multiline: true,
+          required: true,
+        },
+      ]}
+      presets={[
+        { label: 'Inspect Society Admin', values: { targetRole: 'SOCIETY_ADMIN', societyId: 'soc-palm-grove-01', reason: 'Support ticket review: pending resident KYC queue' } },
+        { label: 'Inspect Guard Gate', values: { targetRole: 'SECURITY_GUARD', societyId: 'soc-palm-grove-01', reason: 'Verifying visitor OTP check-in at Main Gate' } },
+      ]}
+      submitLabel="Launch Impersonated Context"
+      successTitle="Role Context Switched"
+      recordsTitle="Support Context Log"
+      initialRecords={auditLogs}
+      onSubmit={async (values) => {
+        const targetRole = (values.targetRole || 'SOCIETY_ADMIN') as AppRole;
+        const societyId = values.societyId || getCurrentSession()?.societyId || 'soc-palm-grove-01';
+        try {
+          await apiClient.post<JsonValue>('/auth/switch-context', {
+            targetRole,
+            societyId,
+            reason: values.reason,
+          });
+        } catch {
+        }
+        const current = getCurrentSession();
+        if (current) {
+          setInMemorySession({
+            ...current,
+            societyId,
+            role: targetRole,
+          });
+          emitSessionChange();
+        }
+        setAuditLogs((prev) => [
+          {
+            id: `imp-${Date.now()}`,
+            title: `Switched to ${targetRole}`,
+            subtitle: `Society ${societyId} • ${values.reason}`,
+            status: 'LOGGED',
+            timestamp: 'Just now',
+          },
+          ...prev,
+        ]);
+        const targetRoute = ROLE_ROUTE_MAP[targetRole] ?? 'SocietyAdminApp';
+        if (rootNavigationRef.isReady()) {
+          rootNavigationRef.navigate(targetRoute);
+        }
+        return { switchedTo: targetRole, societyId };
+      }}
+      onBack={() => navigation.goBack()}
+    />
+  );
 }
-

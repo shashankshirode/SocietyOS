@@ -1,5 +1,7 @@
 
 
+import type { Absent } from './absence.types';
+
 export type HardwareDeviceType =
   | 'RFID_READER'
   | 'ANPR_CAMERA'
@@ -342,19 +344,42 @@ export interface HardwareCommandAcknowledgement {
   hardwareDetail?: string;
 }
 
+export interface HardwareVendorTemplate {
+  id: string;
+  templateCode: string;
+  vendorName: string;
+  modelFamily: string;
+  deviceType: HardwareDeviceType;
+  protocol: string;
+  defaultPort?: number | Absent;
+  authType: string;
+  payloadMapping: Record<string, string>;
+  documentationNotes?: string | Absent;
+  isBuiltIn: boolean;
+}
+
 export interface RegisterHardwareDeviceCommand {
   name: string;
   type: HardwareDeviceType;
   deviceCode: string;
   vendor: string;
+  modelName?: string | Absent;
+  firmwareVersion?: string | Absent;
+  protocol?: string | Absent;
+  endpointUrl?: string | Absent;
+  authType?: string | Absent;
+  credentialSecret?: string | Absent;
+  templateCode?: string | Absent;
+  payloadMapping?: Record<string, string> | Absent;
+  commandTemplates?: Record<string, Record<string, string>> | Absent;
   location: string;
-  locationId?: string | undefined;
+  locationId?: string | Absent;
   linkedModule: HardwareLinkedModule;
-  connectionType?: HardwareConnectionType | undefined;
-  credentialReference?: string | undefined;
-  configurationVersion?: string | undefined;
-  serialNumber?: string | undefined;
-  capabilities?: HardwareCapability[] | undefined;
+  connectionType?: HardwareConnectionType | Absent;
+  credentialReference?: string | Absent;
+  configurationVersion?: string | Absent;
+  serialNumber?: string | Absent;
+  capabilities?: HardwareCapability[] | Absent;
 }
 
 export interface UpdateHardwareDeviceCommand {

@@ -1,21 +1,7 @@
+import { apiClient } from '../../../../../core/api/apiClient';
+import type { JsonObject } from '../../../../../core/api/api.types';
 import { resolveDataSource } from '../../../../../core/dataSource/dataSourceResolver';
-import { isDevelopmentMode } from '../../../../../shared/utils/isDevelopmentMode';
-
-interface DocumentVaultApiSource {
-  createDocument(input: CreateDocumentInput): Promise<DocumentVaultRecord>;
-  getDocument(documentId: string): Promise<DocumentVaultRecord | null>;
-  updateDocument(documentId: string, input: Partial<DocumentVaultRecord>): Promise<DocumentVaultRecord>;
-  deleteDocument(documentId: string): Promise<{ success: boolean }>;
-  listDocuments(societyId: string): Promise<DocumentVaultRecord[]>;
-}
-
-interface DocumentVaultMockSource {
-  createDocument(input: CreateDocumentInput): Promise<DocumentVaultRecord>;
-  getDocument(documentId: string): Promise<DocumentVaultRecord | null>;
-  updateDocument(documentId: string, input: Partial<DocumentVaultRecord>): Promise<DocumentVaultRecord>;
-  deleteDocument(documentId: string): Promise<{ success: boolean }>;
-  listDocuments(societyId: string): Promise<DocumentVaultRecord[]>;
-}
+import type { Absent } from '../../../../../shared/types/absence.types';
 
 interface CreateDocumentInput {
   id: string;
@@ -25,9 +11,9 @@ interface CreateDocumentInput {
   societyId: string;
   uploadedBy: string;
   tags: string[];
-  content?: string | undefined;
-  mimeType?: string | undefined;
-  size?: number | undefined;
+  content?: string | Absent;
+  mimeType?: string | Absent;
+  size?: number | Absent;
 }
 
 interface DocumentVaultRecord {
@@ -38,24 +24,30 @@ interface DocumentVaultRecord {
   societyId: string;
   uploadedBy: string;
   tags: string[];
-  content?: string | undefined;
-  mimeType?: string | undefined;
-  size?: number | undefined;
+  content?: string | Absent;
+  mimeType?: string | Absent;
+  size?: number | Absent;
   status: 'ACTIVE' | 'ARCHIVED' | 'EXPIRED' | 'DELETED';
   createdAt: string;
-  updatedAt?: string | undefined;
+  updatedAt?: string | Absent;
   uploadedAt: string;
 }
 
-function createMockSource(): DocumentVaultMockSource {
-  const documents = new Map<string, any>();
+interface DocumentVaultSource {
+  createDocument(input: CreateDocumentInput): Promise<DocumentVaultRecord>;
+  getDocument(documentId: string): Promise<DocumentVaultRecord | null>;
+  updateDocument(documentId: string, input: Partial<DocumentVaultRecord>): Promise<DocumentVaultRecord>;
+  deleteDocument(documentId: string): Promise<{ success: boolean }>;
+  listDocuments(societyId: string): Promise<DocumentVaultRecord[]>;
+}
 
+function createMockSource(): DocumentVaultSource {
+  const documents = new Map<string, DocumentVaultRecord>();
   return {
     async createDocument(input) {
-      const record = {
+      const record: DocumentVaultRecord = {
         ...input,
-        id: input.id,
-        status: 'ACTIVE' as const,
+        status: 'ACTIVE',
         createdAt: new Date().toISOString(),
         uploadedAt: new Date().toISOString(),
       };
@@ -63,12 +55,12 @@ function createMockSource(): DocumentVaultMockSource {
       return record;
     },
     async getDocument(id) {
-      return documents.get(id) || null;
+      return documents.get(id) ?? null;
     },
     async updateDocument(id, input) {
       const existing = documents.get(id);
       if (!existing) throw new Error('Document not found');
-      const updated = { ...existing, ...input, updatedAt: new Date().toISOString() };
+      const updated: DocumentVaultRecord = { ...existing, ...input, updatedAt: new Date().toISOString() };
       documents.set(id, updated);
       return updated;
     },
@@ -77,41 +69,53 @@ function createMockSource(): DocumentVaultMockSource {
       return { success: true };
     },
     async listDocuments(societyId) {
-      return Array.from(documents.values()).filter(d => d.societyId === societyId);
+      return Array.from(documents.values()).filter((d) => d.societyId === societyId);
     },
   };
 }
 
+const apiSource: DocumentVaultSource = {
+  async createDocument(input) {
+    return apiClient.post<DocumentVaultRecord>('/documents', {
+      title: input.name,
+      fileName: input.name,
+      category: input.category,
+      visibility: input.sensitivity === 'SOCIETY_PUBLIC' ? 'SOCIETY_PUBLIC' : 'UNIT_PRIVATE',
+      contentBase64: input.content ?? '',
+      mimeType: input.mimeType ?? 'application/pdf',
+    });
+  },
+  async getDocument(documentId) {
+    const docs = await apiClient.get<DocumentVaultRecord[]>('/documents');
+    return docs.find((d) => d.id === documentId) ?? null;
+  },
+  async updateDocument(documentId, input) {
+    return apiClient.post<DocumentVaultRecord>('/documents', { id: documentId, ...(input as JsonObject) });
+  },
+  async deleteDocument(documentId) {
+    await apiClient.delete(`/documents/${documentId}`);
+    return { success: true };
+  },
+  async listDocuments() {
+    return apiClient.get<DocumentVaultRecord[]>('/documents');
+  },
+};
+
 const mockSource = createMockSource();
 
-const dataSource = (() => {
-  try {
-    return resolveDataSource('residentDocuments');
-  } catch {
-    return { isApi: false, isMock: true, mode: 'mock', moduleKey: 'documents', fallbackToMockEnabled: true };
-  }
-})();
-
-const isProductionMock = !dataSource.isApi && !(__DEV__ || process.env.NODE_ENV === 'development');
-
-function assertProductionSafety() {
-  if (isProductionMock) {
+function getSource(): DocumentVaultSource {
+  const ds = resolveDataSource('residentDocuments');
+  if (ds.isApi) return apiSource;
+  if (!(__DEV__ || process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test')) {
     throw new Error('DOCUMENT_VAULT_CONTEXT_UNAVAILABLE: Production document vault cannot use mock source.');
-  }
-}
-
-function getSource() {
-  assertProductionSafety();
-  if (dataSource.isApi) {
-    throw new Error('API source not implemented');
   }
   return mockSource;
 }
 
 export const documentVaultRepository = {
-  createDocument: (input: any) => getSource().createDocument(input),
+  createDocument: (input: CreateDocumentInput) => getSource().createDocument(input),
   getDocument: (id: string) => getSource().getDocument(id),
-  updateDocument: (id: string, input: any) => getSource().updateDocument(id, input),
+  updateDocument: (id: string, input: Partial<DocumentVaultRecord>) => getSource().updateDocument(id, input),
   deleteDocument: (id: string) => getSource().deleteDocument(id),
   listDocuments: (societyId: string) => getSource().listDocuments(societyId),
 };

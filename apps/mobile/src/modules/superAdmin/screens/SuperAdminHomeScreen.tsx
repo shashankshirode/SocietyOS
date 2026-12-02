@@ -3,6 +3,10 @@ import { ErrorState } from '../../../shared/feedback/ErrorState';
 import { LoadingState } from '../../../shared/feedback/LoadingState';
 import { ScreenScaffold } from '../../../shared/layout/ScreenScaffold';
 import { CommandCenter } from '../../../ui/patterns/CommandCenter';
+import { AnimatedBarChart } from '../../../ui/charts/SocietyCharts';
+import { ProgressArc } from '../../../shared/ui/ProgressArc';
+import { AppCard } from '../../../shared/cards/AppCard';
+import { useAppTheme } from '../../../shared/theme/useAppTheme';
 import { useSuperAdminHome } from '../hooks/useSuperAdminHome';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { SuperAdminStackParamList } from '../../../app/navigation/navigation.types';
@@ -13,6 +17,7 @@ import { getActiveUiLiteral } from "../../../shared/localization/activeUiLiteral
 type Props = NativeStackScreenProps<SuperAdminStackParamList, 'SuperAdminHome'>;
 export function SuperAdminHomeScreen({ navigation }: Props) {
     const localizedUiText = useGeneratedUiMessages().uiLiterals;
+    const { colors } = useAppTheme();
     const { data, isLoading, error, refetch } = useSuperAdminHome();
     if (isLoading) {
         return (<ScreenScaffold>
@@ -29,7 +34,30 @@ export function SuperAdminHomeScreen({ navigation }: Props) {
             { icon: 'add', label: String(localizedUiText.m_a2198f472ce2), value: data.onboardingSocieties, detail: getActiveUiLiteral("m_64c6314ef551") },
             { icon: 'support', label: String(localizedUiText.m_fb8fb2a2745d), value: data.openSupportTickets, detail: getActiveUiLiteral("m_86fb8488c671") },
             { icon: 'warning', label: String(localizedUiText.m_b5c9bf80e506), value: data.criticalAlerts, detail: getActiveUiLiteral("m_db1cae99279b") },
-        ]} actions={[
+        ]} visualHeader={
+            <>
+              <AppCard>
+                <ProgressArc
+                  percentage={Math.max(72, 100 - data.criticalAlerts * 4)}
+                  label="Platform Infrastructure Readiness & Multi-Tenant SLA"
+                  size={128}
+                  color={colors.primary}
+                />
+              </AppCard>
+              <AnimatedBarChart
+                title="Multi-Tenant Society Metrics"
+                subtitle="Active campuses, onboarding queue & support load"
+                data={[
+                  { label: 'Active', primary: Math.max(1, data.activeSocieties), hint: `${data.activeSocieties}` },
+                  { label: 'Onboard', primary: data.onboardingSocieties, hint: `${data.onboardingSocieties}` },
+                  { label: 'Tickets', primary: data.openSupportTickets, hint: `${data.openSupportTickets}` },
+                  { label: 'Alerts', primary: data.criticalAlerts, hint: `${data.criticalAlerts}` },
+                ]}
+                primaryLabel="Platform Units"
+                primaryColor={colors.primary}
+              />
+            </>
+          } actions={[
             { id: 'platform', icon: 'audit', label: String(localizedUiText.m_27d17a1cb51b), description: String(localizedUiText.m_c063bd5cf47d), onPress: () => navigation.navigate('PlatformDashboard') },
             { id: 'directory', icon: 'building', label: String(localizedUiText.m_acb2d231d94a), description: String(localizedUiText.m_802092ee9450), onPress: () => navigation.navigate('SocietyDirectory') },
             { id: 'onboard', icon: 'add', label: String(localizedUiText.m_54f5e6613f85), description: String(localizedUiText.m_99cd5b8d1226), onPress: () => navigation.navigate('SocietyOnboarding') },

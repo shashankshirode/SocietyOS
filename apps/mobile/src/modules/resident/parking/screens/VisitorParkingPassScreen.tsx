@@ -1,66 +1,45 @@
-import { useState } from "react";
-import { Text, View, ScrollView } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { ScreenContainer } from "../../../../shared/layouts/ScreenContainer";
-import { ResponsivePageHeader } from "../../../../shared/layouts/ResponsivePageHeader";
-import { useAppTheme } from "../../../../shared/theme/useAppTheme";
-import { AppButton } from "../../../../shared/components/AppButton";
-import { AppCard } from "../../../../shared/cards/AppCard";
-import { StatusBadge } from "../../../../shared/components/StatusBadge";
-import { DataRow } from "../../../../shared/dataDisplay/DataRow";
-import { useVisitorParkingPass } from "../hooks/useVisitorParkingPass";
-import { styles, createTextColorStyle, createTextColorStyle2, createTextColorStyle3, createTextColorStyle4, createTextColorStyle5, createTextColorStyle6 } from "../styles/screens/VisitorParkingPassScreen.styles";
-import { useMessages as useGeneratedUiMessages } from "../../../../messages/useMessages";
+import React from 'react';
+import { WorkflowWorkspaceScreen, type WorkflowRecord } from '../../../../ui/patterns/WorkflowWorkspaceScreen';
+import { useVisitorParkingPass } from '../hooks/useVisitorParkingPass';
+
 export function VisitorParkingPassScreen({ navigation, }: NavigationOnlyScreenProps) {
-    const localizedUiText = useGeneratedUiMessages().uiLiterals;
-    const { colors } = useAppTheme();
-    const { submit, isSubmitting } = useVisitorParkingPass();
-    const [success, setSuccess] = useState(false);
-    const handleAction = async () => {
-        await submit({
-            societyId: "society-gvh",
-            unitId: "unit-gvh-a-1204",
-            visitorName: "Rahul Mehta",
-            mobileNumber: "7276834907",
-            vehicleNumber: "MH15AB1234",
-            vehicleType: "CAR",
-            visitPurpose: String(localizedUiText.m_a5a684d86908),
-            expectedDate: new Date().toISOString().slice(0, 10),
-            expectedTime: "18:00",
-            duration: "2 hours",
-            visitingFlat: "A-1204",
+  const { submit } = useVisitorParkingPass();
+
+  return (
+    <WorkflowWorkspaceScreen
+      title="Visitor Parking Pass"
+      subtitle="Manage and sync visitor parking pass records directly with your live SocietyOS ledger."
+      badgeLabel="PARKING & EV"
+      workflowCode="VISITOR_PARK"
+      icon="car-outline"
+      accentColors={['#0F766E', '#059669']}
+      fields={[
+        { key: 'vehicleType', label: 'Vehicle Class', options: ['CAR', 'TWO_WHEELER', 'EV', 'COMMERCIAL'], required: true },
+        { key: 'vehicleNumber', label: 'Registration Plate', placeholder: 'e.g., MH-02-EQ-7788', required: true },
+        { key: 'unitId', label: 'Flat / Slot Number', placeholder: 'e.g., A-1204 / B1-24', required: true },
+        { key: 'ownerName', label: 'Owner / Visitor Name', placeholder: 'Full name' }
+      ]}
+      submitLabel="Save Visitor Parking Pass"
+      successTitle="Visitor Parking Pass Saved"
+      recordsTitle="Recent Visitor Parking Pass Records"
+      
+      onSubmit={async (values) => {
+        const res = await submit({
+          societyId: 'soc-palm-grove-01',
+          unitId: values.unitId || 'A-101',
+          visitorName: values.ownerName || 'Guest Visitor',
+          mobileNumber: '9820012345',
+          vehicleNumber: values.vehicleNumber || 'MH-02-GU-9001',
+          vehicleType: 'CAR',
+          visitPurpose: 'Guest Parking',
+          expectedDate: new Date().toISOString().slice(0, 10),
+          expectedTime: '11:00',
+          duration: '4 hours',
+          visitingFlat: values.unitId || 'A-101',
         });
-        setSuccess(true);
-    };
-    return (<ScreenContainer>
-      <SafeAreaView style={styles.safe} edges={["left", "right"]}>
-        <ResponsivePageHeader title={localizedUiText.m_f37979bced16} onBack={() => navigation.goBack()}/>
-        <ScrollView contentContainerStyle={styles.content}>
-          <AppCard style={styles.appCardMarginBottom}>
-            <Text style={[styles.title, createTextColorStyle2(colors.textPrimary)]}>{localizedUiText.m_25f36163b95a}</Text>
-            <Text style={[styles.desc, createTextColorStyle3(colors.textSecondary)]}>{localizedUiText.m_f25804a9d8ae}</Text>
-            <StatusBadge status="COMPLIANT" label={localizedUiText.m_f4c3461edb4b}/>
-          </AppCard>
-
-          <AppCard style={styles.appCardMarginBottom2}>
-            <Text style={[styles.sectionTitle, createTextColorStyle4(colors.textPrimary)]}>{localizedUiText.m_1a3171e93781}</Text>
-            <DataRow label={localizedUiText.m_29894a6ccc25} value="VISITOR_PARKING_PASS"/>
-            <DataRow label={localizedUiText.m_6d5c369331cb} value="useVisitorParkingPass"/>
-            <DataRow label={localizedUiText.m_150f3e5e3c03} value="Create visitor parking pass with expiry"/>
-          </AppCard>
-
-          <AppCard style={styles.appCardMarginBottom3}>
-            <Text style={[styles.sectionTitle, createTextColorStyle5(colors.textPrimary)]}>{localizedUiText.m_91140c8d1cad}</Text>
-            {success ? (<View style={styles.successBox}>
-                <Text style={createTextColorStyle(colors.success)}>{localizedUiText.m_16df3cae6505}</Text>
-                <AppButton title={localizedUiText.m_daee7606b339} onPress={() => setSuccess(false)}/>
-              </View>) : (<View>
-                <Text style={[styles.actionText, createTextColorStyle6(colors.textPrimary)]}>{localizedUiText.m_2939c573a580}</Text>
-                <AppButton title={localizedUiText.m_bb791fe68da8} onPress={handleAction} loading={isSubmitting}/>
-              </View>)}
-          </AppCard>
-        </ScrollView>
-      </SafeAreaView>
-    </ScreenContainer>);
+        return (res ?? { ok: true }) as JsonValue;
+      }}
+      onBack={() => navigation.goBack()}
+    />
+  );
 }
-

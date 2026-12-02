@@ -102,21 +102,30 @@ export function PropertyHierarchyScreen({ navigation, route }: Props) {
         <View style={{ flexDirection: 'row', gap: 12, marginBottom: 12 }}>
           <AppButton
             title="Wings"
-            onPress={() => {}}
+            onPress={() => {
+              setName('Wing A');
+              setCode('W-A');
+            }}
             variant="outline"
             size="sm"
             style={{ flex: 1 }}
           />
           <AppButton
             title="Floors"
-            onPress={() => {}}
+            onPress={() => {
+              setName('Floor 1');
+              setCode('FL-01');
+            }}
             variant="outline"
             size="sm"
             style={{ flex: 1 }}
           />
           <AppButton
             title="Units/Floor"
-            onPress={() => {}}
+            onPress={() => {
+              setName('4 Units / Floor');
+              setCode('U-4');
+            }}
             variant="outline"
             size="sm"
             style={{ flex: 1 }}
@@ -149,7 +158,10 @@ export function PropertyHierarchyScreen({ navigation, route }: Props) {
           <View style={{ flexDirection: 'row', gap: 12 }}>
             <AppButton
               title={getActiveUiLiteral("m_6aadac2f2b7a")}
-              onPress={() => {}}
+              onPress={() => {
+                setName('');
+                setCode('');
+              }}
               variant="outline"
               style={{ flex: 1 }}
             />

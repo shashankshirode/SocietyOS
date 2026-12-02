@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Animated, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { BlurView } from "expo-blur";
 import { useAppTheme } from "../../shared/theme/useAppTheme";
 import { modalTokens } from "./modalTokens";
 import { Messages } from "../../shared/constants/messages";
@@ -21,7 +22,7 @@ export interface AppModalProps {
     contentStyle?: StyleProp<ViewStyle>;
 }
 export function AppModal({ visible, onClose, onDismiss, children, centered = false, showDragHandle = true, preventDismiss = false, testID, fullScreen = false, contentStyle, }: AppModalProps) {
-    const { colors } = useAppTheme();
+    const { colors, dark } = useAppTheme();
     const insets = useSafeAreaInsets();
     const { width } = useWindowDimensions();
     const isTablet = width > 600;
@@ -109,7 +110,7 @@ export function AppModal({ visible, onClose, onDismiss, children, centered = fal
             createAnimatedViewBackgroundColorOpacityStyle(colors.overlay, backdropOpacity),
             useCenter ? styles.centered : styles.bottomSheet,
         ]} accessibilityViewIsModal>
-          
+          <BlurView intensity={20} tint={dark ? 'dark' : 'light'} style={StyleSheet.absoluteFill}/>
           {!preventDismiss && (<Pressable style={StyleSheet.absoluteFill} onPress={requestClose} accessibilityLabel={Messages.accessibility.modal.dismiss} accessibilityRole="button"/>)}
 
           

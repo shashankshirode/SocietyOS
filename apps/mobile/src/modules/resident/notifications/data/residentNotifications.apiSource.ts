@@ -89,9 +89,19 @@ export const residentNotificationsApiSource: ResidentNotificationsRepository = {
     }
   },
   async getPreferences() {
-    return repositorySuccess(defaultPreferences);
+    try {
+      const prefs = await apiClient.get<ResidentNotificationPreferences>('/notifications/preferences');
+      return repositorySuccess({ ...defaultPreferences, ...prefs });
+    } catch (error) {
+      return repositoryFailure(repositoryErrorFromUnknown(error as Error));
+    }
   },
   async updatePreferences(preferences) {
-    return repositorySuccess({ ...defaultPreferences, ...preferences });
+    try {
+      const updated = await apiClient.put<ResidentNotificationPreferences>('/notifications/preferences', preferences as Record<string, string | boolean>);
+      return repositorySuccess({ ...defaultPreferences, ...updated });
+    } catch (error) {
+      return repositoryFailure(repositoryErrorFromUnknown(error as Error));
+    }
   },
 };

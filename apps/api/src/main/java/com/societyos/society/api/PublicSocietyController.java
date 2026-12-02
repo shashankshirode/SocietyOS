@@ -1,5 +1,6 @@
 package com.societyos.society.api;
 
+import com.societyos.shared.api.ApiConstants;
 import com.societyos.shared.api.ApiResponse;
 import com.societyos.shared.api.PageResponse;
 import com.societyos.society.api.response.PublicSocietyResponse;
@@ -13,7 +14,10 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/public/societies")
@@ -40,10 +44,6 @@ public class PublicSocietyController {
             HttpServletRequest request) {
 
         var result = societyService.searchPublicSocieties(query, page, size);
-        return ResponseEntity.ok(ApiResponse.ok(result, traceId(request)));
-    }
-
-    private String traceId(HttpServletRequest request) {
-        return request.getHeader("X-Correlation-Id");
+        return ResponseEntity.ok(ApiResponse.ok(result, ApiConstants.extractTraceId(request)));
     }
 }

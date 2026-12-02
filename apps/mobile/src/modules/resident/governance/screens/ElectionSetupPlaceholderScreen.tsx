@@ -1,54 +1,61 @@
-import { useState } from "react";
-import { Text, View, ScrollView } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { ScreenContainer } from "../../../../shared/layouts/ScreenContainer";
-import { ResponsivePageHeader } from "../../../../shared/layouts/ResponsivePageHeader";
-import { useAppTheme } from "../../../../shared/theme/useAppTheme";
-import { AppButton } from "../../../../shared/components/AppButton";
-import { AppCard } from "../../../../shared/cards/AppCard";
-import { StatusBadge } from "../../../../shared/components/StatusBadge";
-import { DataRow } from "../../../../shared/dataDisplay/DataRow";
-import { useElectionReadiness } from "../hooks/useElectionReadiness";
-import { styles, createTextColorStyle, createTextColorStyle2, createTextColorStyle3, createTextColorStyle4, createTextColorStyle5, createTextColorStyle6 } from "../styles/screens/ElectionSetupPlaceholderScreen.styles";
-import { useMessages as useGeneratedUiMessages } from "../../../../messages/useMessages";
+import React, { useCallback } from 'react';
+import { WorkflowWorkspaceScreen, type WorkflowRecord } from '../../../../ui/patterns/WorkflowWorkspaceScreen';
+import { useElectionReadiness } from '../hooks/useElectionReadiness';
+import { apiClient } from '../../../../core/api/apiClient';
+
 export function ElectionSetupPlaceholderScreen({ navigation }: NavigationOnlyScreenProps) {
-    const localizedUiText = useGeneratedUiMessages().uiLiterals;
-    const { colors } = useAppTheme();
-    const { submit, isSubmitting } = useElectionReadiness();
-    const [success, setSuccess] = useState(false);
-    const handleAction = async () => {
-        await submit({ id: 'mock-action-trigger' });
-        setSuccess(true);
-    };
-    return (<ScreenContainer>
-      <SafeAreaView style={styles.safe} edges={['left', 'right']}>
-        <ResponsivePageHeader title={localizedUiText.m_726dcd63f7ed} onBack={() => navigation.goBack()}/>
-        <ScrollView contentContainerStyle={styles.content}>
-          <AppCard style={styles.appCardMarginBottom}>
-            <Text style={[styles.title, createTextColorStyle2(colors.textPrimary)]}>{localizedUiText.m_25f36163b95a}</Text>
-            <Text style={[styles.desc, createTextColorStyle3(colors.textSecondary)]}>{localizedUiText.m_cea5b8457793}</Text>
-            <StatusBadge status="COMPLIANT" label={localizedUiText.m_f4c3461edb4b}/>
-          </AppCard>
+  const { submit } = useElectionReadiness();
 
-          <AppCard style={styles.appCardMarginBottom2}>
-            <Text style={[styles.sectionTitle, createTextColorStyle4(colors.textPrimary)]}>{localizedUiText.m_1a3171e93781}</Text>
-            <DataRow label={localizedUiText.m_29894a6ccc25} value="ELECTION_SETUP"/>
-            <DataRow label={localizedUiText.m_6d5c369331cb} value="useElectionReadiness"/>
-            <DataRow label={localizedUiText.m_150f3e5e3c03} value="Setup nomination dates, polling windows, and committee positions"/>
-          </AppCard>
+  const loadElections = useCallback(async (): Promise<readonly WorkflowRecord[]> => {
+    try {
+      const items = await apiClient.get<ReadonlyArray<{ id?: string; title?: string; status?: string; votingDate?: string }>>(
+        '/governance/elections',
+      );
+      if (!Array.isArray(items)) return [];
+      return items.map((item, idx) => ({
+        id: item.id ?? `elec-${idx}`,
+        title: item.title ?? 'Committee Election',
+        subtitle: `Voting Date: ${item.votingDate ?? 'Scheduled'} • ID: ${item.id ?? idx}`,
+        status: item.status ?? 'ACTIVE',
+      }));
+    } catch {
+      return [];
+    }
+  }, []);
 
-          <AppCard style={styles.appCardMarginBottom3}>
-            <Text style={[styles.sectionTitle, createTextColorStyle5(colors.textPrimary)]}>{localizedUiText.m_91140c8d1cad}</Text>
-            {success ? (<View style={styles.successBox}>
-                <Text style={createTextColorStyle(colors.success)}>{localizedUiText.m_16df3cae6505}</Text>
-                <AppButton title={localizedUiText.m_daee7606b339} onPress={() => setSuccess(false)}/>
-              </View>) : (<View>
-                <Text style={[styles.actionText, createTextColorStyle6(colors.textPrimary)]}>{localizedUiText.m_696868f63c75}</Text>
-                <AppButton title={localizedUiText.m_bb791fe68da8} onPress={handleAction} loading={isSubmitting}/>
-              </View>)}
-          </AppCard>
-        </ScrollView>
-      </SafeAreaView>
-    </ScreenContainer>);
+  return (
+    <WorkflowWorkspaceScreen
+      title="Election & Quorum Setup"
+      subtitle="Configure society managing committee election schedules, positions, and secret-ballot quorum thresholds."
+      badgeLabel="E-VOTING SETUP"
+      workflowCode="ELECTION"
+      icon="checkbox-outline"
+      accentColors={['#312E81', '#4F46E5']}
+      fields={[
+        { key: 'ballotType', label: 'Ballot Rule', options: ['ONE_UNIT_ONE_VOTE', 'SECRET_BALLOT', 'HYBRID_PROXY'], required: true },
+        { key: 'title', label: 'Election Cycle Title', placeholder: 'e.g., 2026 Managing Committee Election', required: true },
+        { key: 'positions', label: 'Open Positions (Comma Separated)', placeholder: 'President, Secretary, Treasurer', required: true },
+        { key: 'votingDate', label: 'Voting Date (YYYY-MM-DD)', placeholder: '2026-12-20', required: true },
+      ]}
+      presets={[
+        { label: 'Annual MC Election', values: { ballotType: 'SECRET_BALLOT', title: '2026-27 Managing Committee Election', positions: 'President, Secretary, Treasurer, 4 Members', votingDate: '2026-12-20' } },
+        { label: 'Bye-Election Bye-Law', values: { ballotType: 'ONE_UNIT_ONE_VOTE', title: 'Treasurer Casual Vacancy Bye-Election', positions: 'Joint Treasurer', votingDate: '2026-12-12' } },
+      ]}
+      submitLabel="Publish Election Schedule"
+      successTitle="Election Cycle Configured"
+      recordsTitle="Active Society Elections"
+      onLoadRecords={loadElections}
+      onSubmit={async (values) => {
+        const res = await apiClient.post<JsonValue>('/governance/elections', {
+          title: values.title,
+          ballotType: values.ballotType,
+          positions: values.positions,
+          votingDate: values.votingDate,
+        });
+        await submit({ id: values.title ?? 'election-setup' });
+        return res;
+      }}
+      onBack={() => navigation.goBack()}
+    />
+  );
 }
-

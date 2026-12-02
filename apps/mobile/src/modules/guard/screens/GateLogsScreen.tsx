@@ -1,54 +1,48 @@
-import { useState } from "react";
-import { Text, View, ScrollView } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { ScreenContainer } from "../../../shared/layouts/ScreenContainer";
-import { ResponsivePageHeader } from "../../../shared/layouts/ResponsivePageHeader";
-import { useAppTheme } from "../../../shared/theme/useAppTheme";
-import { AppButton } from "../../../shared/components/AppButton";
-import { AppCard } from "../../../shared/cards/AppCard";
-import { StatusBadge } from "../../../shared/components/StatusBadge";
-import { DataRow } from "../../../shared/dataDisplay/DataRow";
-import { useGateLogs } from "../hooks/useGateLogs";
-import { styles, createTextColorStyle, createTextColorStyle2, createTextColorStyle3, createTextColorStyle4, createTextColorStyle5, createTextColorStyle6 } from "../styles/screens/GateLogsScreen.styles";
-import { useMessages as useGeneratedUiMessages } from "../../../messages/useMessages";
+import React from 'react';
+import { apiClient } from '../../../core/api/apiClient';
+import { WorkflowWorkspaceScreen, type WorkflowRecord } from '../../../ui/patterns/WorkflowWorkspaceScreen';
+import { useGateLogs } from '../hooks/useGateLogs';
+
 export function GateLogsScreen({ navigation }: NavigationOnlyScreenProps) {
-    const localizedUiText = useGeneratedUiMessages().uiLiterals;
-    const { colors } = useAppTheme();
-    const { submit, isSubmitting } = useGateLogs();
-    const [success, setSuccess] = useState(false);
-    const handleAction = async () => {
-        await submit({ id: 'mock-action-trigger' });
-        setSuccess(true);
-    };
-    return (<ScreenContainer>
-      <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
-        <ResponsivePageHeader title={localizedUiText.m_f986ebb8c938} onBack={() => navigation.goBack()}/>
-        <ScrollView contentContainerStyle={styles.content}>
-          <AppCard style={styles.appCardMarginBottom}>
-            <Text style={[styles.title, createTextColorStyle2(colors.textPrimary)]}>{localizedUiText.m_25f36163b95a}</Text>
-            <Text style={[styles.desc, createTextColorStyle3(colors.textSecondary)]}>{localizedUiText.m_43e12a5c58e1}</Text>
-            <StatusBadge status="COMPLIANT" label={localizedUiText.m_f4c3461edb4b}/>
-          </AppCard>
+  const { submit } = useGateLogs();
+  const loadLiveRecords = async (): Promise<readonly WorkflowRecord[]> => {
+    try {
+      const res = await apiClient.get<ReadonlyArray<Record<string, string | number | undefined>>>('/guard/gate-logs');
+      const items = Array.isArray(res) ? res : [];
+      return items.slice(0, 8).map((item, idx) => ({
+        id: String(item.id ?? idx),
+        title: String(item.title ?? item.name ?? item.fullName ?? item.flatNumber ?? item.unitNumber ?? 'Gate Logs Entry'),
+        subtitle: String(item.description ?? item.subtitle ?? item.status ?? item.category ?? 'Synced with SocietyOS'),
+        status: String(item.status ?? 'ACTIVE'),
+      }));
+    } catch {
+      return [];
+    }
+  };
 
-          <AppCard style={styles.appCardMarginBottom2}>
-            <Text style={[styles.sectionTitle, createTextColorStyle4(colors.textPrimary)]}>{localizedUiText.m_1a3171e93781}</Text>
-            <DataRow label={localizedUiText.m_29894a6ccc25} value="GATE_LOGS"/>
-            <DataRow label={localizedUiText.m_6d5c369331cb} value="useGateLogs"/>
-            <DataRow label={localizedUiText.m_150f3e5e3c03} value="Filter logs by gate, guard, type and date"/>
-          </AppCard>
-
-          <AppCard style={styles.appCardMarginBottom3}>
-            <Text style={[styles.sectionTitle, createTextColorStyle5(colors.textPrimary)]}>{localizedUiText.m_91140c8d1cad}</Text>
-            {success ? (<View style={styles.successBox}>
-                <Text style={createTextColorStyle(colors.success)}>{localizedUiText.m_16df3cae6505}</Text>
-                <AppButton title={localizedUiText.m_daee7606b339} onPress={() => setSuccess(false)}/>
-              </View>) : (<View>
-                <Text style={[styles.actionText, createTextColorStyle6(colors.textPrimary)]}>{localizedUiText.m_95fb614ba397}</Text>
-                <AppButton title={localizedUiText.m_bb791fe68da8} onPress={handleAction} loading={isSubmitting}/>
-              </View>)}
-          </AppCard>
-        </ScrollView>
-      </SafeAreaView>
-    </ScreenContainer>);
+  return (
+    <WorkflowWorkspaceScreen
+      title="Gate Logs"
+      subtitle="Manage and sync gate logs records directly with your live SocietyOS ledger."
+      badgeLabel="GATE DESK"
+      workflowCode="GATE_LOGS"
+      icon="shield-outline"
+      accentColors={['#0F766E', '#14B8A6']}
+      fields={[
+        { key: 'gateAction', label: 'Gate Channel', options: ['MAIN_GATE', 'SERVICE_GATE', 'BASEMENT_GATE'], required: true },
+        { key: 'personName', label: 'Visitor / Driver / Vendor Name', placeholder: 'Full name', required: true },
+        { key: 'flatNumber', label: 'Flat / Unit Number', placeholder: 'e.g., B-402', required: true },
+        { key: 'vehicleOrPhone', label: 'Phone or Vehicle Plate', placeholder: 'e.g., +91 98200 12345 / MH-02-AB-1234' }
+      ]}
+      submitLabel="Save Gate Logs"
+      successTitle="Gate Logs Saved"
+      recordsTitle="Recent Gate Logs Records"
+      onLoadRecords={loadLiveRecords}
+      onSubmit={async (values) => {
+        const res = await submit(values);
+        return (res ?? { ok: true }) as JsonValue;
+      }}
+      onBack={() => navigation.goBack()}
+    />
+  );
 }
-

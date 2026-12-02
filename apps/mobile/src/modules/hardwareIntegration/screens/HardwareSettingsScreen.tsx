@@ -6,17 +6,34 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { Colors } from "../../../shared/constants/colors";
 import { ScreenContainer } from "../../../shared/layouts/ScreenContainer";
 import { HardwareWarningBanner } from "../components/HardwareWarningBanner";
+import { hardwareIntegrationRepository } from "../data/hardwareIntegration.repository";
 import { styles } from "../styles/screens/HardwareSettingsScreen.styles";
 import { useMessages as useGeneratedUiMessages } from "../../../messages/useMessages";
+
 export function HardwareSettingsScreen({ navigation }: NavigationOnlyScreenProps) {
-    const localizedUiText = useGeneratedUiMessages().uiLiterals;
+    const messages = useGeneratedUiMessages();
+    const localizedUiText = messages.uiLiterals;
     const [rfidEnabled, setRfidEnabled] = useState(true);
     const [anprEnabled, setAnprEnabled] = useState(true);
     const [cctvGated, setCctvGated] = useState(true);
-    const [syncFrequency,] = useState('Hourly');
-    const handleSave = () => {
-        AppAlert.alert(String(localizedUiText.m_c88a0b907419), String(localizedUiText.m_63cb1f4ebdcf));
+    const [syncFrequency] = useState('Hourly');
+
+    const handleSave = async () => {
+        const res = await hardwareIntegrationRepository.updateHardwareSettings({
+            settings: [
+                { key: 'rfidEnabled', value: String(rfidEnabled) },
+                { key: 'anprEnabled', value: String(anprEnabled) },
+                { key: 'cctvGated', value: String(cctvGated) },
+                { key: 'syncFrequency', value: syncFrequency },
+            ],
+        });
+        if (res.ok) {
+            AppAlert.alert(String(localizedUiText.m_c88a0b907419), messages.hardwareConfig.saveSettingsSuccess);
+        } else {
+            AppAlert.alert(String(localizedUiText.m_54a0e8c17ebb), res.error.message);
+        }
     };
+
     return (<ScreenContainer>
       <SafeAreaView style={styles.safe} edges={['top']}>
         <View style={styles.header}>
@@ -69,4 +86,3 @@ export function HardwareSettingsScreen({ navigation }: NavigationOnlyScreenProps
       </SafeAreaView>
     </ScreenContainer>);
 }
-

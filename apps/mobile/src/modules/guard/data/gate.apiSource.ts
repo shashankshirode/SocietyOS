@@ -11,7 +11,7 @@ import type { Absent } from "../../../shared/types/absence.types";
 export const gateApiSource = {
     async getDashboard(): Promise<RepositoryResult<GuardDashboard>> {
         try {
-            const dto = await apiClient.get<GuardDashboardDto>(apiEndpoints.gate.passesToday);
+            const dto = await apiClient.get<GuardDashboardDto>('/gate/dashboard');
             return repositorySuccess(mapGuardDashboardDtoToDomain(dto));
         }
         catch (error) {

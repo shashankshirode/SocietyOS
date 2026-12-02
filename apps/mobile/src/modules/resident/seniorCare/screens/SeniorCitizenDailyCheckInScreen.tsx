@@ -1,54 +1,47 @@
-import { useState } from "react";
-import { Text, View, ScrollView } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { ScreenContainer } from "../../../../shared/layouts/ScreenContainer";
-import { ResponsivePageHeader } from "../../../../shared/layouts/ResponsivePageHeader";
-import { useAppTheme } from "../../../../shared/theme/useAppTheme";
-import { AppButton } from "../../../../shared/components/AppButton";
-import { AppCard } from "../../../../shared/cards/AppCard";
-import { StatusBadge } from "../../../../shared/components/StatusBadge";
-import { DataRow } from "../../../../shared/dataDisplay/DataRow";
-import { useSeniorDailyCheckIn } from "../../emergency/hooks/useSeniorDailyCheckIn";
-import { styles, createTextColorStyle, createTextColorStyle2, createTextColorStyle3, createTextColorStyle4, createTextColorStyle5, createTextColorStyle6 } from "../styles/screens/SeniorCitizenDailyCheckInScreen.styles";
-import { useMessages as useGeneratedUiMessages } from "../../../../messages/useMessages";
+import React from 'react';
+import { apiClient } from '../../../../core/api/apiClient';
+import { WorkflowWorkspaceScreen, type WorkflowRecord } from '../../../../ui/patterns/WorkflowWorkspaceScreen';
+import { useSeniorDailyCheckIn } from '../../emergency/hooks/useSeniorDailyCheckIn';
+
 export function SeniorCitizenDailyCheckInScreen({ navigation }: NavigationOnlyScreenProps) {
-    const localizedUiText = useGeneratedUiMessages().uiLiterals;
-    const { colors } = useAppTheme();
-    const { submit, isSubmitting } = useSeniorDailyCheckIn();
-    const [success, setSuccess] = useState(false);
-    const handleAction = async () => {
-        await submit({ id: 'mock-action-trigger' });
-        setSuccess(true);
-    };
-    return (<ScreenContainer>
-      <SafeAreaView style={styles.safe} edges={['left', 'right']}>
-        <ResponsivePageHeader title={localizedUiText.m_070851b83d19} onBack={() => navigation.goBack()}/>
-        <ScrollView contentContainerStyle={styles.content}>
-          <AppCard style={styles.appCardMarginBottom}>
-            <Text style={[styles.title, createTextColorStyle2(colors.textPrimary)]}>{localizedUiText.m_25f36163b95a}</Text>
-            <Text style={[styles.desc, createTextColorStyle3(colors.textSecondary)]}>{localizedUiText.m_591a3c0cad28}</Text>
-            <StatusBadge status="COMPLIANT" label={localizedUiText.m_f4c3461edb4b}/>
-          </AppCard>
+  const { submit } = useSeniorDailyCheckIn();
+  const loadLiveRecords = async (): Promise<readonly WorkflowRecord[]> => {
+    try {
+      const res = await apiClient.get<ReadonlyArray<Record<string, string | number | undefined>>>('/emergency');
+      const items = Array.isArray(res) ? res : [];
+      return items.slice(0, 8).map((item, idx) => ({
+        id: String(item.id ?? idx),
+        title: String(item.title ?? item.name ?? item.fullName ?? item.flatNumber ?? item.unitNumber ?? 'Senior Citizen Daily Check In Entry'),
+        subtitle: String(item.description ?? item.subtitle ?? item.status ?? item.category ?? 'Synced with SocietyOS'),
+        status: String(item.status ?? 'ACTIVE'),
+      }));
+    } catch {
+      return [];
+    }
+  };
 
-          <AppCard style={styles.appCardMarginBottom2}>
-            <Text style={[styles.sectionTitle, createTextColorStyle4(colors.textPrimary)]}>{localizedUiText.m_1a3171e93781}</Text>
-            <DataRow label={localizedUiText.m_29894a6ccc25} value="SENIOR_CITIZEN_DAILY_CHECK_IN"/>
-            <DataRow label={localizedUiText.m_6d5c369331cb} value="useSeniorDailyCheckIn"/>
-            <DataRow label={localizedUiText.m_150f3e5e3c03} value="Submit daily check-in status"/>
-          </AppCard>
-
-          <AppCard style={styles.appCardMarginBottom3}>
-            <Text style={[styles.sectionTitle, createTextColorStyle5(colors.textPrimary)]}>{localizedUiText.m_91140c8d1cad}</Text>
-            {success ? (<View style={styles.successBox}>
-                <Text style={createTextColorStyle(colors.success)}>{localizedUiText.m_16df3cae6505}</Text>
-                <AppButton title={localizedUiText.m_daee7606b339} onPress={() => setSuccess(false)}/>
-              </View>) : (<View>
-                <Text style={[styles.actionText, createTextColorStyle6(colors.textPrimary)]}>{localizedUiText.m_2a4fffdd96c8}</Text>
-                <AppButton title={localizedUiText.m_bb791fe68da8} onPress={handleAction} loading={isSubmitting}/>
-              </View>)}
-          </AppCard>
-        </ScrollView>
-      </SafeAreaView>
-    </ScreenContainer>);
+  return (
+    <WorkflowWorkspaceScreen
+      title="Senior Citizen Daily Check In"
+      subtitle="Manage and sync senior citizen daily check in records directly with your live SocietyOS ledger."
+      badgeLabel="SENIOR WELLNESS"
+      workflowCode="SENIOR_CITIZ"
+      icon="heart-outline"
+      accentColors={['#BE123C', '#F43F5E']}
+      fields={[
+        { key: 'wellnessStatus', label: 'Daily Check-In Status', options: ['ALL_WELL', 'NEEDS_GROCERY_HELP', 'NURSE_CALL_REQUESTED', 'FAMILY_CALLBACK'], required: true },
+        { key: 'unitLabel', label: 'Senior Citizen Flat', defaultValue: 'A-402', required: true },
+        { key: 'notes', label: 'Caregiver / Welfare Note', placeholder: 'Vitals checked; medicine delivery confirmed' }
+      ]}
+      submitLabel="Save Senior Citizen Daily Check In"
+      successTitle="Senior Citizen Daily Check In Saved"
+      recordsTitle="Recent Senior Citizen Daily Check In Records"
+      onLoadRecords={loadLiveRecords}
+      onSubmit={async (values) => {
+        const res = await submit(values);
+        return (res ?? { ok: true }) as JsonValue;
+      }}
+      onBack={() => navigation.goBack()}
+    />
+  );
 }
-

@@ -1,40 +1,59 @@
-import type { RepositoryResult } from '../../../core/repositories/repository.types';
+import { apiClient } from '../../../core/api/apiClient';
+import type { JsonObject } from '../../../core/api/api.types';
+import { repositoryErrorFromUnknown, repositoryFailure, repositorySuccess, type RepositoryResult } from '../../../core/repositories/repository.types';
 import type { Vendor, Asset } from './vendorAssets.types';
+
+function toBody(params?: JsonValue): JsonObject {
+  if (params && typeof params === 'object' && !Array.isArray(params)) {
+    return params as JsonObject;
+  }
+  return {};
+}
 
 export const vendorAssetsApiSource = {
   async getVendors(): Promise<RepositoryResult<Vendor[]>> {
-    throw new Error('Not implemented');
+    try {
+      const data = await apiClient.get<Vendor[]>('/vendors');
+      return repositorySuccess(data);
+    } catch (error) {
+      return repositoryFailure(repositoryErrorFromUnknown(error instanceof Error ? error : new Error('Failed to fetch vendors')));
+    }
   },
 
   async logAssetMaintenance(id: string): Promise<RepositoryResult<Asset>> {
-    throw new Error('Not implemented');
+    try {
+      const wo = await apiClient.post<Asset>('/work-orders', { assetId: id, title: 'Asset Preventive Maintenance', category: 'PREVENTIVE' });
+      return repositorySuccess(wo);
+    } catch (error) {
+      return repositoryFailure(repositoryErrorFromUnknown(error instanceof Error ? error : new Error('Failed to log asset maintenance')));
+    }
   },
 
-  async listVendors(params?: JsonValue) {
-    throw new Error('Backend Integration required');
+  async listVendors(_params?: JsonValue) {
+    return apiClient.get<JsonValue>('/vendors');
   },
 
-  async getVendorContract(params?: JsonValue) {
-    throw new Error('Backend Integration required');
+  async getVendorContract(_params?: JsonValue) {
+    return apiClient.get<JsonValue>('/amc-contracts');
   },
 
-  async listAmcReminders(params?: JsonValue) {
-    throw new Error('Backend Integration required');
+  async listAmcReminders(_params?: JsonValue) {
+    return apiClient.get<JsonValue>('/amc-contracts');
   },
 
-  async listAssets(params?: JsonValue) {
-    throw new Error('Backend Integration required');
+  async listAssets(_params?: JsonValue) {
+    return apiClient.get<JsonValue>('/assets');
   },
 
-  async listAssetServiceSchedules(params?: JsonValue) {
-    throw new Error('Backend Integration required');
+  async listAssetServiceSchedules(_params?: JsonValue) {
+    return apiClient.get<JsonValue>('/work-orders');
   },
 
   async issueInventoryItem(params?: JsonValue) {
-    throw new Error('Backend Integration required');
+    return apiClient.post<JsonValue>('/purchase-requests', toBody(params));
   },
 
-  async getVendorScorecard(params?: JsonValue) {
-    throw new Error('Backend Integration required');
+  async getVendorScorecard(_params?: JsonValue) {
+    return apiClient.get<JsonValue>('/vendors');
   },
 };

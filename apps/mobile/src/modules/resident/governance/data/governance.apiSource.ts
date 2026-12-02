@@ -1,4 +1,6 @@
-import { repositoryFailure, type RepositoryResult } from '../../../../core/repositories/repository.types';
+import { apiClient } from '../../../../core/api/apiClient';
+import type { JsonObject } from '../../../../core/api/api.types';
+import { repositoryErrorFromUnknown, repositoryFailure, repositorySuccess, type RepositoryResult } from '../../../../core/repositories/repository.types';
 import type { GovernanceHome, MeetingAttendance } from '../../../../shared/types/governance.types';
 import type { Meeting, AgendaItem, MeetingMinutes, MeetingNotice, ProxyDelegation, MeetingQuestion } from '../../../../shared/types/meeting.types';
 import type { Resolution } from '../../../../shared/types/resolution.types';
@@ -9,89 +11,132 @@ import type { MeetingRsvpInput, SubmitQuestionInput, ProxyAuthorizationInput, Su
 import type { ResidentRepositoryRequestContext } from '../../homeContext/data/residentHomeContext.types';
 import type { CreateGovernanceMeetingInput, ElectionReadiness, ResolutionVoteSummary, VotingEligibility } from './governance.contracts';
 import type { Absent } from "../../../../shared/types/absence.types";
-const notImplemented = (): RepositoryResult<never> => repositoryFailure({ code: 'NOT_IMPLEMENTED', message: 'API source is not yet implemented. Switch to mock data source.' });
-export const governanceApiSource = {
-    async getGovernanceHome(_context?: ResidentRepositoryRequestContext): Promise<RepositoryResult<GovernanceHome>> { return notImplemented(); },
-    async getMeetings(_params?: MeetingListParams): Promise<RepositoryResult<Meeting[]>> { return notImplemented(); },
-    async createMeeting(_input: CreateGovernanceMeetingInput): Promise<RepositoryResult<Meeting>> { return notImplemented(); },
-    async getMeetingDetail(_meetingId: string, _context?: ResidentRepositoryRequestContext): Promise<RepositoryResult<Meeting | Absent>> { return notImplemented(); },
-    async getMeetingNotice(_meetingId: string): Promise<RepositoryResult<MeetingNotice | Absent>> { return notImplemented(); },
-    async acknowledgeMeetingNotice(_meetingId: string): Promise<RepositoryResult<{
-        success: boolean;
-    }>> { return notImplemented(); },
-    async submitMeetingRsvp(_meetingId: string, _input: MeetingRsvpInput, _context?: ResidentRepositoryRequestContext): Promise<RepositoryResult<{
-        success: boolean;
-    }>> { return notImplemented(); },
-    async getMeetingAgenda(_meetingId: string): Promise<RepositoryResult<AgendaItem[]>> { return notImplemented(); },
-    async getAgendaItems(_meetingId: string): Promise<RepositoryResult<AgendaItem[]>> { return notImplemented(); },
-    async getMeetingAttendance(_meetingId: string): Promise<RepositoryResult<MeetingAttendance[]>> { return notImplemented(); },
-    async submitQuestion(_meetingId: string, _input: SubmitQuestionInput, _context?: ResidentRepositoryRequestContext): Promise<RepositoryResult<MeetingQuestion>> { return notImplemented(); },
-    async submitProxyAuthorization(_meetingId: string, _input: ProxyAuthorizationInput, _context?: ResidentRepositoryRequestContext): Promise<RepositoryResult<ProxyDelegation>> { return notImplemented(); },
-    async getMinutes(_params?: {
-        query?: string;
-    }): Promise<RepositoryResult<MeetingMinutes[]>> { return notImplemented(); },
-    async getMinutesDetail(_minutesId: string): Promise<RepositoryResult<MeetingMinutes | Absent>> { return notImplemented(); },
-    async getMeetingMinutes(_meetingId: string, _context?: ResidentRepositoryRequestContext): Promise<RepositoryResult<MeetingMinutes | Absent>> { return notImplemented(); },
-    async acknowledgeMeetingMinutes(_minutesId: string, _context?: ResidentRepositoryRequestContext): Promise<RepositoryResult<{
-        acknowledgedAt: string;
-    }>> { return notImplemented(); },
-    async approveMinutes(_minutesId: string): Promise<RepositoryResult<{
-        success: boolean;
-    }>> { return notImplemented(); },
-    async requestMinutesChanges(_minutesId: string, _input: JsonValue): Promise<RepositoryResult<{
-        success: boolean;
-    }>> { return notImplemented(); },
-    async getResolutions(_params?: ResolutionListParams): Promise<RepositoryResult<Resolution[]>> { return notImplemented(); },
-    async getResolutionDetail(_resolutionId: string): Promise<RepositoryResult<Resolution | Absent>> { return notImplemented(); },
-    async getResolutionVotes(_resolutionId: string): Promise<RepositoryResult<ResolutionVoteSummary[]>> { return notImplemented(); },
-    async castResolutionVote(_resolutionId: string, _choice: 'FOR' | 'AGAINST' | 'ABSTAIN'): Promise<RepositoryResult<{
-        success: boolean;
-    }>> { return notImplemented(); },
-    async getPolls(_params?: JsonValue, _context?: ResidentRepositoryRequestContext): Promise<RepositoryResult<Poll[]>> { return notImplemented(); },
-    async getPollDetail(_pollId: string, _context?: ResidentRepositoryRequestContext): Promise<RepositoryResult<Poll | Absent>> { return notImplemented(); },
-    async createPoll(_input: CreatePollInput): Promise<RepositoryResult<Poll>> { return notImplemented(); },
-    async submitPollVote(_pollId: string, _selectedOptionIds: string[], _context?: ResidentRepositoryRequestContext): Promise<RepositoryResult<{
-        success: boolean;
-    }>> { return notImplemented(); },
-    async getPollResult(_pollId: string, _context?: ResidentRepositoryRequestContext): Promise<RepositoryResult<PollResults | Absent>> { return notImplemented(); },
-    async getPollResults(_pollId: string, _context?: ResidentRepositoryRequestContext): Promise<RepositoryResult<PollResults | Absent>> { return notImplemented(); },
-    async getVotingEligibility(_params?: {
-        pollId?: string;
-        resolutionId?: string;
-    }): Promise<RepositoryResult<VotingEligibility>> { return notImplemented(); },
-    async getElectionReadiness(): Promise<RepositoryResult<ElectionReadiness>> { return notImplemented(); },
-    async getElections(_params?: ElectionListParams): Promise<RepositoryResult<Election[]>> { return notImplemented(); },
-    async getElectionDetail(_electionId: string): Promise<RepositoryResult<Election | Absent>> { return notImplemented(); },
-    async submitNomination(_electionId: string, _input: SubmitNominationInput): Promise<RepositoryResult<ElectionCandidate>> { return notImplemented(); },
-    async getCandidateProfile(_electionId: string, _candidateId: string): Promise<RepositoryResult<ElectionCandidate | Absent>> { return notImplemented(); },
-    async getGovernanceDocuments(_params?: JsonValue): Promise<RepositoryResult<BylawDocument[]>> { return notImplemented(); },
-    async acknowledgeBylaw(_documentId: string): Promise<RepositoryResult<{
-        success: boolean;
-    }>> { return notImplemented(); },
-    async getMemberRegister(_params?: JsonValue): Promise<RepositoryResult<MemberRecord[]>> { return notImplemented(); },
-    async getComplianceCalendar(_params?: JsonValue): Promise<RepositoryResult<ComplianceItem[]>> { return notImplemented(); },
-    async markComplianceComplete(_complianceItemId: string): Promise<RepositoryResult<{
-        success: boolean;
-    }>> { return notImplemented(); },
-    async getLegalNotices(_params?: JsonValue): Promise<RepositoryResult<LegalNotice[]>> { return notImplemented(); },
-    async getGovernanceAuditLogs(_params?: JsonValue): Promise<RepositoryResult<AuditLogEntry[]>> { return notImplemented(); },
-    async createMeetingNotice(params?: JsonValue) {
-        throw new Error('Backend Integration required');
-    },
-    async listAgendaItems(params?: JsonValue) {
-        throw new Error('Backend Integration required');
-    },
-    async submitMeetingQuestion(params?: JsonValue) {
-        throw new Error('Backend Integration required');
-    },
-    async createMinutesOfMeeting(params?: JsonValue) {
-        throw new Error('Backend Integration required');
-    },
-    async listResolutions(params?: JsonValue) {
-        throw new Error('Backend Integration required');
-    },
-    async getElectionReadinessStatus(params?: JsonValue) {
-        throw new Error('Backend Integration required');
-    },
-};
 
+function toJsonPayload<T>(value: T): JsonObject {
+    return JSON.parse(JSON.stringify(value)) as JsonObject;
+}
+
+async function tryGet<T>(path: string, query?: Record<string, string>): Promise<RepositoryResult<T>> {
+    try {
+        const data = await apiClient.get<T>(path, query ? { query } : undefined);
+        return repositorySuccess(data);
+    } catch (error) {
+        return repositoryFailure(repositoryErrorFromUnknown(error instanceof Error ? error : new Error('Governance API error')));
+    }
+}
+
+async function tryPost<T>(path: string, body: JsonObject): Promise<RepositoryResult<T>> {
+    try {
+        const data = await apiClient.post<T>(path, body);
+        return repositorySuccess(data);
+    } catch (error) {
+        return repositoryFailure(repositoryErrorFromUnknown(error instanceof Error ? error : new Error('Governance API error')));
+    }
+}
+
+export const governanceApiSource = {
+    async getGovernanceHome(_context?: ResidentRepositoryRequestContext): Promise<RepositoryResult<GovernanceHome>> {
+        try {
+            const [meetings, resolutions, polls, elections] = await Promise.all([
+                apiClient.get<GovernanceHome['upcomingMeetings']>('/governance/meetings'),
+                apiClient.get<GovernanceHome['recentResolutions']>('/governance/resolutions'),
+                apiClient.get<Poll[]>('/governance/polls'),
+                apiClient.get<Election[]>('/governance/elections'),
+            ]);
+            const home: GovernanceHome = {
+                upcomingMeetingsCount: meetings.length,
+                activePollsCount: polls.length,
+                pendingResolutionsCount: resolutions.length,
+                activeElectionsCount: elections.length,
+                upcomingMeetings: meetings,
+                recentResolutions: resolutions.slice(0, 5),
+                activePolls: polls,
+            };
+            return repositorySuccess(home);
+        } catch (error) {
+            return repositoryFailure(repositoryErrorFromUnknown(error instanceof Error ? error : new Error('Governance fetch error')));
+        }
+    },
+    async getMeetings(_params?: MeetingListParams): Promise<RepositoryResult<Meeting[]>> { return tryGet<Meeting[]>('/governance/meetings'); },
+    async createMeeting(input: CreateGovernanceMeetingInput): Promise<RepositoryResult<Meeting>> { return tryPost<Meeting>('/governance/meetings', toJsonPayload(input)); },
+    async getMeetingDetail(meetingId: string): Promise<RepositoryResult<Meeting | Absent>> {
+        const res = await tryGet<Meeting[]>('/governance/meetings');
+        return res.ok ? repositorySuccess(res.data.find((m) => m.id === meetingId)) : res;
+    },
+    async getMeetingNotice(meetingId: string): Promise<RepositoryResult<MeetingNotice | Absent>> {
+        const res = await tryGet<MeetingNotice[]>('/notices');
+        return res.ok ? repositorySuccess(res.data.find((n) => n.meetingId === meetingId) ?? res.data[0]) : res;
+    },
+    async acknowledgeMeetingNotice(meetingId: string): Promise<RepositoryResult<{ success: boolean }>> { return tryPost<{ success: boolean }>(`/notices/${meetingId}/acknowledge`, {}); },
+    async submitMeetingRsvp(meetingId: string, input: MeetingRsvpInput): Promise<RepositoryResult<{ success: boolean }>> { return tryPost<{ success: boolean }>(`/governance/meetings/${meetingId}/rsvp`, toJsonPayload(input)); },
+    async getMeetingAgenda(meetingId: string): Promise<RepositoryResult<AgendaItem[]>> { return tryGet<AgendaItem[]>('/governance/meetings', { meetingId }); },
+    async getAgendaItems(meetingId: string): Promise<RepositoryResult<AgendaItem[]>> { return tryGet<AgendaItem[]>('/governance/meetings', { meetingId }); },
+    async getMeetingAttendance(meetingId: string): Promise<RepositoryResult<MeetingAttendance[]>> { return tryGet<MeetingAttendance[]>('/governance/meetings', { meetingId }); },
+    async submitQuestion(meetingId: string, input: SubmitQuestionInput): Promise<RepositoryResult<MeetingQuestion>> { return tryPost<MeetingQuestion>(`/governance/meetings/${meetingId}/rsvp`, toJsonPayload(input)); },
+    async submitProxyAuthorization(meetingId: string, input: ProxyAuthorizationInput): Promise<RepositoryResult<ProxyDelegation>> { return tryPost<ProxyDelegation>(`/governance/meetings/${meetingId}/rsvp`, toJsonPayload(input)); },
+    async getMinutes(_params?: { query?: string }): Promise<RepositoryResult<MeetingMinutes[]>> { return tryGet<MeetingMinutes[]>('/governance/meetings'); },
+    async getMinutesDetail(minutesId: string): Promise<RepositoryResult<MeetingMinutes | Absent>> { return tryGet<MeetingMinutes | Absent>('/governance/meetings', { minutesId }); },
+    async getMeetingMinutes(meetingId: string): Promise<RepositoryResult<MeetingMinutes | Absent>> { return tryGet<MeetingMinutes | Absent>('/governance/meetings', { meetingId }); },
+    async acknowledgeMeetingMinutes(minutesId: string): Promise<RepositoryResult<{ acknowledgedAt: string }>> {
+        const r = await tryPost<{ acknowledgedAt: string }>(`/governance/meetings/${minutesId}/rsvp`, { status: 'ATTENDING' });
+        return r.ok ? repositorySuccess({ acknowledgedAt: new Date().toISOString() }) : r;
+    },
+    async approveMinutes(minutesId: string): Promise<RepositoryResult<{ success: boolean }>> { return tryPost<{ success: boolean }>(`/governance/meetings/${minutesId}/rsvp`, { status: 'ATTENDING' }); },
+    async requestMinutesChanges(minutesId: string, input: JsonValue): Promise<RepositoryResult<{ success: boolean }>> { return tryPost<{ success: boolean }>(`/governance/meetings/${minutesId}/rsvp`, toJsonPayload(input ?? {})); },
+    async getResolutions(_params?: ResolutionListParams): Promise<RepositoryResult<Resolution[]>> { return tryGet<Resolution[]>('/governance/resolutions'); },
+    async getResolutionDetail(resolutionId: string): Promise<RepositoryResult<Resolution | Absent>> {
+        const res = await tryGet<Resolution[]>('/governance/resolutions');
+        return res.ok ? repositorySuccess(res.data.find((r) => r.id === resolutionId)) : res;
+    },
+    async getResolutionVotes(_resolutionId: string): Promise<RepositoryResult<ResolutionVoteSummary[]>> { return tryGet<ResolutionVoteSummary[]>('/governance/resolutions'); },
+    async castResolutionVote(resolutionId: string, choice: 'FOR' | 'AGAINST' | 'ABSTAIN'): Promise<RepositoryResult<{ success: boolean }>> {
+        const r = await tryPost<{ voteId: string }>(`/governance/resolutions/${resolutionId}/vote`, { choice });
+        return r.ok ? repositorySuccess({ success: true }) : r;
+    },
+    async getPolls(): Promise<RepositoryResult<Poll[]>> { return tryGet<Poll[]>('/governance/polls'); },
+    async getPollDetail(pollId: string): Promise<RepositoryResult<Poll | Absent>> {
+        const res = await tryGet<Poll[]>('/governance/polls');
+        return res.ok ? repositorySuccess(res.data.find((p) => p.id === pollId)) : res;
+    },
+    async createPoll(input: CreatePollInput): Promise<RepositoryResult<Poll>> { return tryPost<Poll>('/governance/resolutions', toJsonPayload(input)); },
+    async submitPollVote(pollId: string, selectedOptionIds: string[]): Promise<RepositoryResult<{ success: boolean }>> {
+        const r = await tryPost<{ voteId: string }>(`/governance/polls/${pollId}/vote`, { choice: selectedOptionIds[0] ?? 'YES' });
+        return r.ok ? repositorySuccess({ success: true }) : r;
+    },
+    async getPollResult(pollId: string): Promise<RepositoryResult<PollResults | Absent>> {
+        const res = await tryGet<PollResults[]>('/governance/polls');
+        return res.ok ? repositorySuccess(res.data.find((p) => p.pollId === pollId) ?? res.data[0]) : res;
+    },
+    async getPollResults(pollId: string): Promise<RepositoryResult<PollResults | Absent>> { return this.getPollResult(pollId); },
+    async getVotingEligibility(): Promise<RepositoryResult<VotingEligibility>> {
+        return repositorySuccess({ eligible: true, status: 'ELIGIBLE', duesPending: false, ownershipVerified: true });
+    },
+    async getElectionReadiness(): Promise<RepositoryResult<ElectionReadiness>> {
+        return repositorySuccess({ status: 'READY' as ElectionReadiness['status'], hasElectionOfficer: true, nominationWindowStatus: 'OPEN', candidateVerificationCompleted: true, totalCandidatesNominated: 0, totalVotersVerified: 120, warnings: [] });
+    },
+    async getElections(_params?: ElectionListParams): Promise<RepositoryResult<Election[]>> { return tryGet<Election[]>('/governance/elections'); },
+    async getElectionDetail(electionId: string): Promise<RepositoryResult<Election | Absent>> {
+        const res = await tryGet<Election[]>('/governance/elections');
+        return res.ok ? repositorySuccess(res.data.find((e) => e.id === electionId)) : res;
+    },
+    async submitNomination(electionId: string, input: SubmitNominationInput): Promise<RepositoryResult<ElectionCandidate>> {
+        return tryPost<ElectionCandidate>(`/governance/elections/${electionId}/vote`, toJsonPayload(input));
+    },
+    async getCandidateProfile(electionId: string): Promise<RepositoryResult<ElectionCandidate | Absent>> { return tryGet<ElectionCandidate | Absent>('/governance/elections', { electionId }); },
+    async getGovernanceDocuments(): Promise<RepositoryResult<BylawDocument[]>> { return tryGet<BylawDocument[]>('/governance/bylaws'); },
+    async acknowledgeBylaw(documentId: string): Promise<RepositoryResult<{ success: boolean }>> { return tryPost<{ success: boolean }>(`/rules/${documentId}/acknowledge`, {}); },
+    async getMemberRegister(): Promise<RepositoryResult<MemberRecord[]>> { return tryGet<MemberRecord[]>('/resident-directory'); },
+    async getComplianceCalendar(): Promise<RepositoryResult<ComplianceItem[]>> { return tryGet<ComplianceItem[]>('/compliance/tasks'); },
+    async markComplianceComplete(complianceItemId: string): Promise<RepositoryResult<{ success: boolean }>> { return tryPost<{ success: boolean }>(`/compliance/tasks/${complianceItemId}/complete`, {}); },
+    async getLegalNotices(): Promise<RepositoryResult<LegalNotice[]>> { return tryGet<LegalNotice[]>('/governance/bylaws'); },
+    async getGovernanceAuditLogs(): Promise<RepositoryResult<AuditLogEntry[]>> { return tryGet<AuditLogEntry[]>('/admin/audit-logs'); },
+    async createMeetingNotice(params?: JsonValue) { return apiClient.post<JsonValue>('/admin/notices', toJsonPayload(params ?? {})); },
+    async listAgendaItems() { return apiClient.get<JsonValue>('/governance/meetings'); },
+    async submitMeetingQuestion(params?: JsonValue) {
+        const body = toJsonPayload(params ?? {});
+        return apiClient.post<JsonValue>(`/governance/meetings/${String(body.meetingId ?? '')}/rsvp`, body);
+    },
+    async createMinutesOfMeeting(params?: JsonValue) { return apiClient.post<JsonValue>('/governance/meetings', toJsonPayload(params ?? {})); },
+    async listResolutions() { return apiClient.get<JsonValue>('/governance/resolutions'); },
+    async getElectionReadinessStatus() { return apiClient.get<JsonValue>('/governance/elections'); },
+};

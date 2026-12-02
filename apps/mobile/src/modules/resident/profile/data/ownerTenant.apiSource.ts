@@ -8,12 +8,15 @@ import type { UnitAccessStatusInfo } from '../../../../shared/types/unitAccess.t
 import { mapOwnerDtoToDomain, mapTenantDtoToDomain, mapFamilyMemberDtoToDomain, mapVehicleDtoToDomain, mapTimelineEventDtoToDomain, mapMoveInRequestDtoToDomain, } from './ownerTenant.mapper';
 import type { TenantInfoDto, FamilyMemberDto, VehicleDto, OccupancyTimelineEventDto, MoveInRequestDto, CurrentOwnerDto, PreviousResidentDocumentDto, ResidentHistoryRecordDto, UnitAccessStatusDto, UnitDocumentSummaryDto, UnitOccupancyOverviewDto, } from './ownerTenant.dto';
 import { includeWhenPresent } from "../../../../shared/utils/presentProperty";
+import { getCurrentSession } from '../../../../core/auth/sessionMemory';
 import type { Absent } from "../../../../shared/types/absence.types";
-const SOCIETY_ID_PLACEHOLDER = 'society-001';
+function resolveSocietyId(): string {
+    return getCurrentSession()?.societyId ?? 'soc-palm-grove-01';
+}
 export const ownerTenantApiSource = {
     async getUnitOccupancyOverview(unitId: string): Promise<RepositoryResult<OccupancyOverview>> {
         try {
-            const dto = await apiClient.get<UnitOccupancyOverviewDto>(apiEndpoints.occupancy.occupancyOverview(SOCIETY_ID_PLACEHOLDER, unitId));
+            const dto = await apiClient.get<UnitOccupancyOverviewDto>(apiEndpoints.occupancy.occupancyOverview(resolveSocietyId(), unitId));
             return repositorySuccess({
                 unitDetails: {
                     id: dto.unit_details.id,
@@ -48,7 +51,7 @@ export const ownerTenantApiSource = {
         coOwner?: OwnerInfo;
     }>> {
         try {
-            const dto = await apiClient.get<CurrentOwnerDto>(apiEndpoints.occupancy.currentOwner(SOCIETY_ID_PLACEHOLDER, unitId));
+            const dto = await apiClient.get<CurrentOwnerDto>(apiEndpoints.occupancy.currentOwner(resolveSocietyId(), unitId));
             return repositorySuccess({
                 primary: mapOwnerDtoToDomain(dto.primary),
                 ...includeWhenPresent("coOwner", dto.co_owner ? mapOwnerDtoToDomain(dto.co_owner) : undefined)
@@ -60,7 +63,7 @@ export const ownerTenantApiSource = {
     },
     async getCurrentTenant(unitId: string): Promise<RepositoryResult<TenantInfo | Absent>> {
         try {
-            const dto = await apiClient.get<TenantInfoDto>(apiEndpoints.occupancy.currentTenant(SOCIETY_ID_PLACEHOLDER, unitId));
+            const dto = await apiClient.get<TenantInfoDto>(apiEndpoints.occupancy.currentTenant(resolveSocietyId(), unitId));
             return repositorySuccess(dto ? mapTenantDtoToDomain(dto) : undefined);
         }
         catch (error) {
@@ -69,7 +72,7 @@ export const ownerTenantApiSource = {
     },
     async getFamilyMembers(unitId: string): Promise<RepositoryResult<FamilyMember[]>> {
         try {
-            const dtos = await apiClient.get<FamilyMemberDto[]>(apiEndpoints.occupancy.familyMembers(SOCIETY_ID_PLACEHOLDER, unitId));
+            const dtos = await apiClient.get<FamilyMemberDto[]>(apiEndpoints.occupancy.familyMembers(resolveSocietyId(), unitId));
             return repositorySuccess(dtos.map(mapFamilyMemberDtoToDomain));
         }
         catch (error) {
@@ -78,7 +81,7 @@ export const ownerTenantApiSource = {
     },
     async getVehicles(unitId: string): Promise<RepositoryResult<Vehicle[]>> {
         try {
-            const dtos = await apiClient.get<VehicleDto[]>(apiEndpoints.occupancy.vehicles(SOCIETY_ID_PLACEHOLDER, unitId));
+            const dtos = await apiClient.get<VehicleDto[]>(apiEndpoints.occupancy.vehicles(resolveSocietyId(), unitId));
             return repositorySuccess(dtos.map(mapVehicleDtoToDomain));
         }
         catch (error) {
@@ -87,7 +90,7 @@ export const ownerTenantApiSource = {
     },
     async getOwnerHistory(unitId: string): Promise<RepositoryResult<ResidentHistoryRecord[]>> {
         try {
-            const dtos = await apiClient.get<ResidentHistoryRecordDto[]>(apiEndpoints.occupancy.ownerHistory(SOCIETY_ID_PLACEHOLDER, unitId));
+            const dtos = await apiClient.get<ResidentHistoryRecordDto[]>(apiEndpoints.occupancy.ownerHistory(resolveSocietyId(), unitId));
             return repositorySuccess(dtos.map((d) => ({
                 id: d.id,
                 name: d.name,
@@ -110,7 +113,7 @@ export const ownerTenantApiSource = {
     },
     async getTenantHistory(unitId: string): Promise<RepositoryResult<ResidentHistoryRecord[]>> {
         try {
-            const dtos = await apiClient.get<ResidentHistoryRecordDto[]>(apiEndpoints.occupancy.tenantHistory(SOCIETY_ID_PLACEHOLDER, unitId));
+            const dtos = await apiClient.get<ResidentHistoryRecordDto[]>(apiEndpoints.occupancy.tenantHistory(resolveSocietyId(), unitId));
             return repositorySuccess(dtos.map((d) => ({
                 id: d.id,
                 name: d.name,
@@ -132,7 +135,7 @@ export const ownerTenantApiSource = {
     },
     async getOccupancyTimeline(unitId: string): Promise<RepositoryResult<OccupancyTimelineEvent[]>> {
         try {
-            const dtos = await apiClient.get<OccupancyTimelineEventDto[]>(apiEndpoints.occupancy.occupancyTimeline(SOCIETY_ID_PLACEHOLDER, unitId));
+            const dtos = await apiClient.get<OccupancyTimelineEventDto[]>(apiEndpoints.occupancy.occupancyTimeline(resolveSocietyId(), unitId));
             return repositorySuccess(dtos.map(mapTimelineEventDtoToDomain));
         }
         catch (error) {
@@ -141,7 +144,7 @@ export const ownerTenantApiSource = {
     },
     async getPreviousResidentDetail(unitId: string, residentHistoryId: string): Promise<RepositoryResult<ResidentHistoryRecord | Absent>> {
         try {
-            const d = await apiClient.get<ResidentHistoryRecordDto>(apiEndpoints.occupancy.ownerHistoryDetail(SOCIETY_ID_PLACEHOLDER, unitId, residentHistoryId));
+            const d = await apiClient.get<ResidentHistoryRecordDto>(apiEndpoints.occupancy.ownerHistoryDetail(resolveSocietyId(), unitId, residentHistoryId));
             return repositorySuccess({
                 id: d.id,
                 name: d.name,
@@ -170,7 +173,7 @@ export const ownerTenantApiSource = {
         sensitivity: string;
     }[]>> {
         try {
-            const list = await apiClient.get<PreviousResidentDocumentDto[]>(apiEndpoints.occupancy.prevResidentDocs(SOCIETY_ID_PLACEHOLDER, unitId, residentHistoryId));
+            const list = await apiClient.get<PreviousResidentDocumentDto[]>(apiEndpoints.occupancy.prevResidentDocs(resolveSocietyId(), unitId, residentHistoryId));
             return repositorySuccess(list.map((item) => ({
                 id: item.id,
                 title: item.title,
@@ -193,7 +196,7 @@ export const ownerTenantApiSource = {
     },
     async getUnitAccessStatus(unitId: string): Promise<RepositoryResult<UnitAccessStatusInfo>> {
         try {
-            const dto = await apiClient.get<UnitAccessStatusDto>(apiEndpoints.occupancy.accessStatus(SOCIETY_ID_PLACEHOLDER, unitId));
+            const dto = await apiClient.get<UnitAccessStatusDto>(apiEndpoints.occupancy.accessStatus(resolveSocietyId(), unitId));
             return repositorySuccess({
                 unitId: dto.unit_id,
                 residentId: dto.resident_id,

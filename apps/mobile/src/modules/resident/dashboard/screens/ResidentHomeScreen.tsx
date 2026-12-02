@@ -1,10 +1,10 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, useWindowDimensions, View } from 'react-native';
-import Ionicons from '@expo/vector-icons/Ionicons';
+import { RefreshControl, ScrollView, useWindowDimensions, View } from 'react-native';
+import Animated, { FadeInDown } from 'react-native-reanimated';
+import { HapticFeedback } from '../../../../shared/utils/haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import type { ResidentHomeScreenProps, RootTabParamList } from '../../../../app/navigation/navigation.types';
-import { SafeText } from '../../../../shared/components/SafeText';
 import { useAppTheme } from '../../../../shared/theme/useAppTheme';
 import { isDevelopmentMode } from '../../../../shared/utils/isDevelopmentMode';
 import { useMessages } from '../../../../shared/constants/useMessages';
@@ -36,7 +36,6 @@ import {
   BillSummarySkeleton,
 } from '../../../../ui/skeletons/FeatureSkeletons';
 import {
-  ResidentHomeHeader,
   ResidentHomeGreeting,
   ContextualPriorityCard,
   ResidentQuickActions,
@@ -46,8 +45,6 @@ import {
 } from '../components';
 import { SharedResidentTopBar } from '../../navigation/SharedResidentTopBar';
 import {
-  createConnectLabTopStyle,
-  createLabTextColorStyle,
   createRootStyle,
   createScrollContentStyle,
   styles,
@@ -85,6 +82,7 @@ export function ResidentHomeScreen({ navigation }: ResidentHomeScreenProps) {
   const copy = messages.resident.dashboard.homeExperience;
 
   const handleRefresh = useCallback(async () => {
+    HapticFeedback.light();
     setRefreshing(true);
     try {
       await refetch();
@@ -305,57 +303,69 @@ export function ResidentHomeScreen({ navigation }: ResidentHomeScreenProps) {
             />
           }
         >
-          <ResidentHomeGreeting
-            greeting={greeting}
-            residentName={residentFullName}
-            statusText={statusLine}
-            statusTone={pulseState}
-          />
+          <Animated.View entering={FadeInDown.duration(320).springify()}>
+            <ResidentHomeGreeting
+              greeting={greeting}
+              residentName={residentFullName}
+              statusText={statusLine}
+              statusTone={pulseState}
+            />
+          </Animated.View>
 
-          <ContextualPriorityCard
-            dashboard={dashboard}
-            canManageBills={canPerformAction('maintenance')}
-            attentionCount={attentionCount}
-            attentionLabel={attentionLabel}
-            sectionHeading={copy.needsAttention}
-            onViewAllPriorities={() => setPrioritiesVisible(true)}
-            onAction={handleAction}
-          />
+          <Animated.View entering={FadeInDown.delay(60).duration(340).springify()}>
+            <ContextualPriorityCard
+              dashboard={dashboard}
+              canManageBills={canPerformAction('maintenance')}
+              attentionCount={attentionCount}
+              attentionLabel={attentionLabel}
+              sectionHeading={copy.needsAttention}
+              onViewAllPriorities={() => setPrioritiesVisible(true)}
+              onAction={handleAction}
+            />
+          </Animated.View>
 
-          <ResidentQuickActions
-            canManageBills={canPerformAction('maintenance')}
-            hasUnpaidBill={billDue}
-            onInviteGuest={() => navigation.navigate('CreateVisitorFromHome')}
-            onPayOrBilling={() => {
-              if (billDue) setUpiSheetVisible(true);
-              else openBills();
-            }}
-            onRaiseRequest={() => navigation.navigate('CreateComplaintFromHome')}
-            onBookFacility={openFacilities}
-          />
+          <Animated.View entering={FadeInDown.delay(120).duration(340).springify()}>
+            <ResidentQuickActions
+              canManageBills={canPerformAction('maintenance')}
+              hasUnpaidBill={billDue}
+              onInviteGuest={() => navigation.navigate('CreateVisitorFromHome')}
+              onPayOrBilling={() => {
+                if (billDue) setUpiSheetVisible(true);
+                else openBills();
+              }}
+              onRaiseRequest={() => navigation.navigate('CreateComplaintFromHome')}
+              onBookFacility={openFacilities}
+            />
+          </Animated.View>
 
-          <ResidentHomePulse
-            dashboard={dashboard}
-            canManageBills={canPerformAction('maintenance')}
-            onOpenVisitors={openVisitors}
-            onOpenBills={openBills}
-            onOpenComplaints={openComplaints}
-            onOpenFacilities={openFacilities}
-            onExpandPulse={() => setPulseVisible(true)}
-          />
+          <Animated.View entering={FadeInDown.delay(180).duration(340).springify()}>
+            <ResidentHomePulse
+              dashboard={dashboard}
+              canManageBills={canPerformAction('maintenance')}
+              onOpenVisitors={openVisitors}
+              onOpenBills={openBills}
+              onOpenComplaints={openComplaints}
+              onOpenFacilities={openFacilities}
+              onExpandPulse={() => setPulseVisible(true)}
+            />
+          </Animated.View>
 
-          <HomeActivityTimeline
-            activities={moments}
-            onItemPress={handleMomentPress}
-            onViewAll={openUpdates}
-          />
+          <Animated.View entering={FadeInDown.delay(240).duration(340).springify()}>
+            <HomeActivityTimeline
+              activities={moments}
+              onItemPress={handleMomentPress}
+              onViewAll={openUpdates}
+            />
+          </Animated.View>
 
-          <CommunityHighlight
-            notice={communityNotice}
-            onPress={() =>
-              tabNavigation?.navigate('CommunityTab', { screen: 'CommunityHome' })
-            }
-          />
+          <Animated.View entering={FadeInDown.delay(300).duration(340).springify()}>
+            <CommunityHighlight
+              notice={communityNotice}
+              onPress={() =>
+                tabNavigation?.navigate('CommunityTab', { screen: 'CommunityHome' })
+              }
+            />
+          </Animated.View>
         </ScrollView>
 
         <PriorityOverviewSheet

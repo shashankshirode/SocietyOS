@@ -9,6 +9,8 @@ import { useOperationalAlerts } from "../hooks/useOperationalAlerts";
 import { OperationalAlertCard } from "../components/OperationalAlertCard";
 import { styles } from "../styles/screens/OperationalAlertsScreen.styles";
 import { useMessages as useGeneratedUiMessages } from "../../../messages/useMessages";
+import { AppAlert } from "../../../ui/modal/AppAlert";
+import { AppToast } from "../../../ui/feedback/ToastProvider";
 export function OperationalAlertsScreen() {
     const localizedUiText = useGeneratedUiMessages().uiLiterals;
     const { data, isLoading, error, refetch } = useOperationalAlerts();
@@ -19,7 +21,7 @@ export function OperationalAlertsScreen() {
     return (<ScreenContainer>
       <SafeAreaView style={styles.safe}>
         <ResponsivePageHeader title={localizedUiText.m_56de8fa8e7f6} subtitle={localizedUiText.m_56ecdf160b2f}/>
-        <FlatList contentContainerStyle={styles.list} data={data} keyExtractor={(item) => item.id} renderItem={({ item }) => (<OperationalAlertCard alert={item} onPress={() => { }}/>)} ListEmptyComponent={<EmptyState title={localizedUiText.m_17473aee2b01} description={localizedUiText.m_ac470e7771ac}/>}/>
+        <FlatList contentContainerStyle={styles.list} data={data} keyExtractor={(item) => item.id} renderItem={({ item }) => (<OperationalAlertCard alert={item} onPress={() => { AppAlert.alert(item.type, item.message ?? 'Acknowledge operational alert', [{ text: 'Close', style: 'cancel' }, { text: 'Acknowledge', onPress: () => { AppToast.show({ tone: 'success', title: 'Alert Acknowledged', message: item.message }); void refetch(); } }]); }}/>)} ListEmptyComponent={<EmptyState title={localizedUiText.m_17473aee2b01} description={localizedUiText.m_ac470e7771ac}/>}/>
       </SafeAreaView>
     </ScreenContainer>);
 }

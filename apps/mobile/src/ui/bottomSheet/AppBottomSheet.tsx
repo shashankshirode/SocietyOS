@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Modal, StyleSheet, View, Animated, useWindowDimensions, BackHandler, Pressable, KeyboardAvoidingView, Platform, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { BlurView } from "expo-blur";
 import { useAppTheme } from "../../shared/theme/useAppTheme";
 import { useReducedMotion } from "../motion/useReducedMotion";
 import { useBottomSheetGesture } from "./useBottomSheetGesture";
@@ -19,7 +20,7 @@ export interface AppBottomSheetProps {
     onDismiss?: () => void;
 }
 export function AppBottomSheet({ visible, onClose, children, header, testID, sheetStyle, preventDismiss = false, onDismiss, }: AppBottomSheetProps) {
-    const { colors } = useAppTheme();
+    const { colors, dark } = useAppTheme();
     const insets = useSafeAreaInsets();
     const { height: screenHeight, width: screenWidth } = useWindowDimensions();
     const reducedMotion = useReducedMotion();
@@ -125,6 +126,7 @@ export function AppBottomSheet({ visible, onClose, children, header, testID, she
             styles.backdrop,
             createAnimatedViewBackgroundColorOpacityStyle(colors.backdrop, backdropOpacity),
         ]}>
+          <BlurView intensity={20} tint={dark ? 'dark' : 'light'} style={StyleSheet.absoluteFill}/>
           {!preventDismiss ? (<Pressable style={StyleSheet.absoluteFill} onPress={onClose} testID="bottom-sheet-backdrop" accessibilityRole="button" accessibilityLabel={Messages.accessibility.modal.dismiss}/>) : null}
         </Animated.View>
 

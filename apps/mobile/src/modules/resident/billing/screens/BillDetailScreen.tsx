@@ -1,5 +1,5 @@
-import React, { useMemo } from "react";
-import { ScrollView, View, Pressable } from "react-native";
+import React from "react";
+import { ScrollView, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
@@ -21,7 +21,8 @@ import { BillTotalSection } from "../components/BillTotalSection";
 import { BillUsageCategoryCard } from "../components/BillUsageCategoryCard";
 import { BillPaymentSummary } from "../components/BillPaymentSummary";
 import { getBillStatusPresentation } from "../mappers/billingPresentation";
-import Animated, { FadeInUp, FadeIn, useSharedValue, withTiming, withDelay, useAnimatedStyle } from "react-native-reanimated";
+import { AnimatedProgressRing } from "../../../../shared/motion/AnimatedProgressRing";
+import Animated, { FadeInUp } from "react-native-reanimated";
 import { styles, createSafeTextColorStyle, createSafeTextColorStyle2, createSafeTextColorStyle3, createSafeTextColorStyle4, createViewBackgroundColorStyle, createViewBackgroundColorStyle2, createViewBackgroundColorStyle3, createViewBackgroundColorStyle4, createViewBackgroundColorStyle5, createViewBackgroundColorStyle6, createScrollViewPaddingBottomStyle, createViewBackgroundColorBorderColorStyle, createViewBackgroundColorBorderColorStyle2 } from "../styles/screens/BillDetailScreen.styles";
 
 type Props = BillDetailScreenProps | BillDetailFromHomeScreenProps;
@@ -87,19 +88,6 @@ export function BillDetailScreen({ navigation, route }: Props) {
   const outstandingAmount = Math.max(0, (bill?.amount ?? 0) - (bill?.paidAmount ?? 0));
   const paidPercentage = bill?.amount ? Math.min(100, Math.round(((bill.paidAmount ?? 0) / bill.amount) * 100)) : 0;
 
-  const animatedProgress = useSharedValue(0);
-  const animatedHeader = useSharedValue(0);
-
-  React.useEffect(() => {
-    animatedProgress.value = withDelay(300, withTiming(paidPercentage / 100, { duration: 800 }));
-    animatedHeader.value = withTiming(1, { duration: 500 });
-  }, [paidPercentage]);
-
-  const headerAnimatedStyle = useAnimatedStyle(() => ({
-    opacity: animatedHeader.value,
-    transform: [{ translateY: (1 - animatedHeader.value) * 20 }],
-  }));
-
   if (isLoading && !bill) {
     return (
       <View style={[styles.root, createViewBackgroundColorStyle(theme.background)]}>
@@ -152,22 +140,13 @@ export function BillDetailScreen({ navigation, route }: Props) {
           {/* Status Progress Ring - Animated Header */}
           <Animated.View entering={FadeInUp.duration(500)}>
             <View style={styles.statusProgressContainer}>
-              <Animated.View
-                style={[
-                  styles.statusProgressRing,
-                  { borderColor: statusColor },
-                ]}
-                entering={FadeIn.delay(200).duration(600)}
-              >
-                <View style={styles.progressInner}>
-                  <SafeText variant="display" style={{ color: statusColor, fontSize: 28, fontWeight: '800' }}>
-                    {paidPercentage}%
-                  </SafeText>
-                  <SafeText variant="tiny" style={{ color: theme.textSecondary }}>
-                    {isPaid ? 'Settled' : 'Paid'}
-                  </SafeText>
-                </View>
-              </Animated.View>
+              <AnimatedProgressRing
+                progress={paidPercentage}
+                label={isPaid ? 'Settled' : 'Paid'}
+                size={94}
+                strokeWidth={8}
+                color={statusColor}
+              />
               
               <View style={styles.statusBadges}>
                 <View style={[styles.statusBadge, { backgroundColor: `${statusColor}15`, borderColor: statusColor }]}>

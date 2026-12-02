@@ -9,7 +9,7 @@ import type {
 } from './authGateway.types';
 import type { AuthSession } from './authSession.types';
 import { runtimePolicy } from '../config/runtimePolicy';
-import { getCurrentSession } from './sessionStore';
+import { getCurrentSession } from './sessionMemory';
 import { lookupIdentityByPhone } from '../identity/identityResolver';
 
 export class MockAuthGateway implements AuthGateway {
@@ -141,7 +141,7 @@ export class MockAuthGateway implements AuthGateway {
   }
 
   public async logout(): Promise<void> {
-    // In mock mode, session clearing is handled locally
+    return;
   }
 }
 

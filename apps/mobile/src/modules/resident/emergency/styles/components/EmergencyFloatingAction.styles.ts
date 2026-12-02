@@ -3,6 +3,14 @@ export const styles = StyleSheet.create({
     container: {
         position: 'absolute',
         zIndex: 9999,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    sonarRing: {
+        position: 'absolute',
+        width: 56,
+        height: 56,
+        borderRadius: 28,
     },
     floatingButton: {
         width: 56,

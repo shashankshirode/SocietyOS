@@ -5,6 +5,7 @@ import { Platform, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useAppTheme } from "../../shared/theme/useAppTheme";
+import { HapticFeedback } from "../../shared/utils/haptics";
 import { RouteGuard } from "../../core/permissions/RouteGuard";
 import { GuardHomeScreen } from "../../modules/guard/screens/GuardHomeScreen";
 import { ExpectedVisitorsScreen } from "../../modules/guard/screens/ExpectedVisitorsScreen";
@@ -48,7 +49,7 @@ function GuardTabNavigator() {
     const tabBarBottomPadding = Platform.OS === 'android' ? Math.max(insets.bottom, 8) : insets.bottom;
     const tabBarHeight = 56 + tabBarBottomPadding;
     const isTablet = width > 600;
-    return (<Tab.Navigator screenOptions={({ route }) => ({
+    return (<Tab.Navigator screenListeners={{ tabPress: () => HapticFeedback.light() }} screenOptions={({ route }) => ({
             headerShown: false,
             tabBarStyle: {
                 ...styles.tabBar,

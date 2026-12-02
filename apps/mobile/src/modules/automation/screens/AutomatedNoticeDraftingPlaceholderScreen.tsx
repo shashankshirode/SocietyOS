@@ -11,7 +11,11 @@ import { validateAutomationPreviewInput } from "../validators/automation.validat
 import { styles } from "../styles/screens/AutomatedNoticeDraftingPlaceholderScreen.styles";
 import { useMessages as useGeneratedUiMessages } from "../../../messages/useMessages";
 import { getActiveUiLiteral } from "../../../shared/localization/activeUiLiteral";
-type Props = NativeStackScreenProps<SuperAdminStackParamList, 'AUTOMATED_NOTICE_DRAFTING'>;
+interface Props {
+    navigation: {
+        goBack: () => void;
+    };
+}
 export function AutomatedNoticeDraftingPlaceholderScreen({ navigation }: Props) {
     const localizedUiText = useGeneratedUiMessages().uiLiterals;
     const { submit, isSubmitting } = useAutomatedNoticeDraftingPreview();

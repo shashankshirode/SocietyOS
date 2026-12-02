@@ -278,28 +278,36 @@ export const residentConnectApiSource = {
         }
     },
     async updateDirectoryVisibility(params?: JsonValue) {
-        throw new Error('Backend Integration required');
+        const body = (params && typeof params === 'object' && !Array.isArray(params) ? params : {}) as Record<string, string | boolean>;
+        return apiClient.put<JsonValue>('/resident/household/privacy', body);
     },
     async searchFlatResident(params?: JsonValue) {
-        throw new Error('Backend Integration required');
+        const q = typeof params === 'string' ? params : String((params && typeof params === 'object' && !Array.isArray(params) ? (params as Record<string, string>).query : '') ?? '');
+        return apiClient.get<JsonValue>('/resident-directory', { query: { query: q } });
     },
     async createFirstContactRequest(params?: JsonValue) {
-        throw new Error('Backend Integration required');
+        const body = (params && typeof params === 'object' && !Array.isArray(params) ? params : {}) as Record<string, string>;
+        return apiClient.post<JsonValue>('/inter-flat/issues', body);
     },
     async sendPrivateChatMessage(params?: JsonValue) {
-        throw new Error('Backend Integration required');
+        const body = (params && typeof params === 'object' && !Array.isArray(params) ? params : {}) as Record<string, string>;
+        const id = body.threadId ?? body.channelId ?? '';
+        return apiClient.post<JsonValue>(`/resident-connect/threads/${id}/messages`, body);
     },
     async sendDepartmentMessage(params?: JsonValue) {
-        throw new Error('Backend Integration required');
+        const body = (params && typeof params === 'object' && !Array.isArray(params) ? params : {}) as Record<string, string>;
+        return apiClient.post<JsonValue>('/complaints', body);
     },
     async sendGroupMessage(params?: JsonValue) {
-        throw new Error('Backend Integration required');
+        const body = (params && typeof params === 'object' && !Array.isArray(params) ? params : {}) as Record<string, string>;
+        const id = body.threadId ?? body.channelId ?? '';
+        return apiClient.post<JsonValue>(`/resident-connect/threads/${id}/messages`, body);
     },
-    async listBlockedUsers(params?: JsonValue) {
-        throw new Error('Backend Integration required');
+    async listBlockedUsers(_params?: JsonValue) {
+        return apiClient.get<JsonValue>('/resident/household/privacy');
     },
-    async listReportedMessages(params?: JsonValue) {
-        throw new Error('Backend Integration required');
+    async listReportedMessages(_params?: JsonValue) {
+        return apiClient.get<JsonValue>('/inter-flat/issues');
     }
 };
 export type { BlockedResidentInfo, ModerationReport };

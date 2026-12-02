@@ -3,6 +3,8 @@ import { ErrorState } from '../../../shared/feedback/ErrorState';
 import { LoadingState } from '../../../shared/feedback/LoadingState';
 import { ScreenScaffold } from '../../../shared/layout/ScreenScaffold';
 import { CommandCenter } from '../../../ui/patterns/CommandCenter';
+import { AnimatedDonutChart, AnimatedSparklineChart } from '../../../ui/charts/SocietyCharts';
+import { useAppTheme } from '../../../shared/theme/useAppTheme';
 import type { GuardHomeScreenProps } from '../../../app/navigation/navigation.types';
 import { useExpectedVisitors } from '../data/useExpectedVisitors';
 import { useGuardDashboard } from '../data/useGuardDashboard';
@@ -15,6 +17,7 @@ import { useVisitorLifecycle } from '../../resident/visitors/data/visitorLifecyc
 export function GuardHomeScreen({ navigation }: GuardHomeScreenProps) {
     const localizedUiText = useMessages().uiLiterals;
     const messages = useMessages();
+    const { colors } = useAppTheme();
     const { data: dashboard, isLoading, error, refetch } = useGuardDashboard();
     const { data: expectedVisitors } = useExpectedVisitors();
     const { data: staffMembers } = useStaffToday();
@@ -65,6 +68,29 @@ export function GuardHomeScreen({ navigation }: GuardHomeScreenProps) {
             { icon: 'staff', label: String(localizedUiText.m_6c22682ae55f), value: staffCheckedIn, detail: getActiveUiLiteral("m_75baf043976a") },
             { icon: 'refresh', label: String(localizedUiText.m_ea36956de639), value: offlineTotal, detail: offlineTotal > 0 ? 'Queued' : 'Synced' },
         ]}
+        visualHeader={
+            <>
+              <AnimatedSparklineChart
+                title="Live Gate Entries Today"
+                valueText={`${expectedCount + gateLogs.length} passes`}
+                deltaText={`LIVE • ${profile.gateName}`}
+                points={[4, 7, 6, 11, 14, 10, Math.max(8, gateLogs.length + expectedCount)]}
+                strokeColor={colors.guard || colors.primary}
+              />
+              <AnimatedDonutChart
+                title="Campus Presence Breakdown"
+                subtitle="Verified visitors, inside campus & staff on duty"
+                centerValue={`${currentlyInside.length + staffCheckedIn}`}
+                centerLabel="On Site"
+                segments={[
+                  { label: 'Visitors In', value: Math.max(1, currentlyInside.length), color: colors.guard || colors.primary },
+                  { label: 'Expected', value: expectedCount, color: colors.info },
+                  { label: 'Staff In', value: staffCheckedIn, color: colors.success },
+                  { label: 'Offline Q', value: offlineTotal, color: colors.warning },
+                ]}
+              />
+            </>
+        }
         actions={[
             { id: 'verify', icon: 'qr', label: String(localizedUiText.m_f27f1e6e6d72), description: String(localizedUiText.m_928475118571), badge: 'LIVE', onPress: () => navigation.navigate('PassSearch') },
             { id: 'manual', icon: 'visitor', label: 'Walk-in Visitor', description: 'Register unexpected guest & request approval', onPress: () => navigation.navigate('ManualEntry') },

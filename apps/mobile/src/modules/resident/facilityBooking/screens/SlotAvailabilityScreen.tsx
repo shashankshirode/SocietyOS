@@ -1,54 +1,48 @@
-import { useState } from "react";
-import { Text, View, ScrollView } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { ScreenContainer } from "../../../../shared/layouts/ScreenContainer";
-import { ResponsivePageHeader } from "../../../../shared/layouts/ResponsivePageHeader";
-import { useAppTheme } from "../../../../shared/theme/useAppTheme";
-import { AppButton } from "../../../../shared/components/AppButton";
-import { AppCard } from "../../../../shared/cards/AppCard";
-import { StatusBadge } from "../../../../shared/components/StatusBadge";
-import { DataRow } from "../../../../shared/dataDisplay/DataRow";
-import { useFacilitySlotAvailability } from "../hooks/useFacilitySlotAvailability";
-import { styles, createTextColorStyle, createTextColorStyle2, createTextColorStyle3, createTextColorStyle4, createTextColorStyle5, createTextColorStyle6 } from "../styles/screens/SlotAvailabilityScreen.styles";
-import { useMessages as useGeneratedUiMessages } from "../../../../messages/useMessages";
+import React from 'react';
+import { apiClient } from '../../../../core/api/apiClient';
+import { WorkflowWorkspaceScreen, type WorkflowRecord } from '../../../../ui/patterns/WorkflowWorkspaceScreen';
+import { useFacilitySlotAvailability } from '../hooks/useFacilitySlotAvailability';
+
 export function SlotAvailabilityScreen({ navigation }: NavigationOnlyScreenProps) {
-    const localizedUiText = useGeneratedUiMessages().uiLiterals;
-    const { colors } = useAppTheme();
-    const { submit, isSubmitting } = useFacilitySlotAvailability();
-    const [success, setSuccess] = useState(false);
-    const handleAction = async () => {
-        await submit({ id: 'mock-action-trigger' });
-        setSuccess(true);
-    };
-    return (<ScreenContainer>
-      <SafeAreaView style={styles.safe} edges={['left', 'right']}>
-        <ResponsivePageHeader title={localizedUiText.m_2e75bba52227} onBack={() => navigation.goBack()}/>
-        <ScrollView contentContainerStyle={styles.content}>
-          <AppCard style={styles.appCardMarginBottom}>
-            <Text style={[styles.title, createTextColorStyle2(colors.textPrimary)]}>{localizedUiText.m_25f36163b95a}</Text>
-            <Text style={[styles.desc, createTextColorStyle3(colors.textSecondary)]}>{localizedUiText.m_02465fad9501}</Text>
-            <StatusBadge status="COMPLIANT" label={localizedUiText.m_f4c3461edb4b}/>
-          </AppCard>
+  const { submit } = useFacilitySlotAvailability();
+  const loadLiveRecords = async (): Promise<readonly WorkflowRecord[]> => {
+    try {
+      const res = await apiClient.get<ReadonlyArray<Record<string, string | number | undefined>>>('/facilities');
+      const items = Array.isArray(res) ? res : [];
+      return items.slice(0, 8).map((item, idx) => ({
+        id: String(item.id ?? idx),
+        title: String(item.title ?? item.name ?? item.fullName ?? item.flatNumber ?? item.unitNumber ?? 'Slot Availability Entry'),
+        subtitle: String(item.description ?? item.subtitle ?? item.status ?? item.category ?? 'Synced with SocietyOS'),
+        status: String(item.status ?? 'ACTIVE'),
+      }));
+    } catch {
+      return [];
+    }
+  };
 
-          <AppCard style={styles.appCardMarginBottom2}>
-            <Text style={[styles.sectionTitle, createTextColorStyle4(colors.textPrimary)]}>{localizedUiText.m_1a3171e93781}</Text>
-            <DataRow label={localizedUiText.m_29894a6ccc25} value="SLOT_AVAILABILITY"/>
-            <DataRow label={localizedUiText.m_6d5c369331cb} value="useFacilitySlotAvailability"/>
-            <DataRow label={localizedUiText.m_150f3e5e3c03} value="Select available slot and block double booking in mock mode"/>
-          </AppCard>
-
-          <AppCard style={styles.appCardMarginBottom3}>
-            <Text style={[styles.sectionTitle, createTextColorStyle5(colors.textPrimary)]}>{localizedUiText.m_91140c8d1cad}</Text>
-            {success ? (<View style={styles.successBox}>
-                <Text style={createTextColorStyle(colors.success)}>{localizedUiText.m_16df3cae6505}</Text>
-                <AppButton title={localizedUiText.m_daee7606b339} onPress={() => setSuccess(false)}/>
-              </View>) : (<View>
-                <Text style={[styles.actionText, createTextColorStyle6(colors.textPrimary)]}>{localizedUiText.m_e5116437b911}</Text>
-                <AppButton title={localizedUiText.m_bb791fe68da8} onPress={handleAction} loading={isSubmitting}/>
-              </View>)}
-          </AppCard>
-        </ScrollView>
-      </SafeAreaView>
-    </ScreenContainer>);
+  return (
+    <WorkflowWorkspaceScreen
+      title="Slot Availability"
+      subtitle="Manage and sync slot availability records directly with your live SocietyOS ledger."
+      badgeLabel="AMENITY OPS"
+      workflowCode="SLOT_AVAILAB"
+      icon="calendar-outline"
+      accentColors={['#1D4ED8', '#0EA5E9']}
+      fields={[
+        { key: 'facilityName', label: 'Amenity', options: ['CLUBHOUSE', 'TENNIS_COURT', 'SWIMMING_POOL', 'BANQUET_HALL'], required: true },
+        { key: 'bookingId', label: 'Booking / Slot ID', placeholder: 'e.g., booking-201', required: true },
+        { key: 'date', label: 'Target Date (YYYY-MM-DD)', defaultValue: '2026-12-05', required: true },
+        { key: 'reason', label: 'Approval / Slot Reason', placeholder: 'Member verification / schedule adjustment...' }
+      ]}
+      submitLabel="Save Slot Availability"
+      successTitle="Slot Availability Saved"
+      recordsTitle="Recent Slot Availability Records"
+      onLoadRecords={loadLiveRecords}
+      onSubmit={async (values) => {
+        const res = await submit(values);
+        return (res ?? { ok: true }) as JsonValue;
+      }}
+      onBack={() => navigation.goBack()}
+    />
+  );
 }
-

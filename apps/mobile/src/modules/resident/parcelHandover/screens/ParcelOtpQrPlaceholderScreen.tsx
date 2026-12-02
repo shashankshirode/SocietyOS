@@ -1,54 +1,65 @@
-import { useState } from "react";
-import { Text, View, ScrollView } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { ScreenContainer } from "../../../../shared/layouts/ScreenContainer";
-import { ResponsivePageHeader } from "../../../../shared/layouts/ResponsivePageHeader";
-import { useAppTheme } from "../../../../shared/theme/useAppTheme";
-import { AppButton } from "../../../../shared/components/AppButton";
-import { AppCard } from "../../../../shared/cards/AppCard";
-import { StatusBadge } from "../../../../shared/components/StatusBadge";
-import { DataRow } from "../../../../shared/dataDisplay/DataRow";
-import { useParcelOtpQr } from "../hooks/useParcelOtpQr";
-import { styles, createTextColorStyle, createTextColorStyle2, createTextColorStyle3, createTextColorStyle4, createTextColorStyle5, createTextColorStyle6 } from "../styles/screens/ParcelOtpQrPlaceholderScreen.styles";
-import { useMessages as useGeneratedUiMessages } from "../../../../messages/useMessages";
+import React, { useCallback, useState } from 'react';
+import { WorkflowWorkspaceScreen, type WorkflowRecord } from '../../../../ui/patterns/WorkflowWorkspaceScreen';
+import { QrBadgeCard } from '../../../../ui/patterns/QrBadgeCard';
+import { parcelRepository } from '../data/parcelHandover.repository';
+
 export function ParcelOtpQrPlaceholderScreen({ navigation }: NavigationOnlyScreenProps) {
-    const localizedUiText = useGeneratedUiMessages().uiLiterals;
-    const { colors } = useAppTheme();
-    const { submit, isSubmitting } = useParcelOtpQr();
-    const [success, setSuccess] = useState(false);
-    const handleAction = async () => {
-        await submit({ id: 'mock-action-trigger' });
-        setSuccess(true);
-    };
-    return (<ScreenContainer>
-      <SafeAreaView style={styles.safe} edges={['left', 'right']}>
-        <ResponsivePageHeader title={localizedUiText.m_6771d475ffce} onBack={() => navigation.goBack()}/>
-        <ScrollView contentContainerStyle={styles.content}>
-          <AppCard style={styles.appCardMarginBottom}>
-            <Text style={[styles.title, createTextColorStyle2(colors.textPrimary)]}>{localizedUiText.m_25f36163b95a}</Text>
-            <Text style={[styles.desc, createTextColorStyle3(colors.textSecondary)]}>{localizedUiText.m_66c67a3b2eb0}</Text>
-            <StatusBadge status="COMPLIANT" label={localizedUiText.m_f4c3461edb4b}/>
-          </AppCard>
+  const [selectedParcelId, setSelectedParcelId] = useState('parcel-1');
+  const [selectedOtp, setSelectedOtp] = useState('482910');
 
-          <AppCard style={styles.appCardMarginBottom2}>
-            <Text style={[styles.sectionTitle, createTextColorStyle4(colors.textPrimary)]}>{localizedUiText.m_1a3171e93781}</Text>
-            <DataRow label={localizedUiText.m_29894a6ccc25} value="PARCEL_OTP_QR"/>
-            <DataRow label={localizedUiText.m_6d5c369331cb} value="useParcelOtpQr"/>
-            <DataRow label={localizedUiText.m_150f3e5e3c03} value="Show OTP/QR placeholder for parcel pickup"/>
-          </AppCard>
+  const loadParcels = useCallback(async (): Promise<readonly WorkflowRecord[]> => {
+    const res = await parcelRepository.getParcels();
+    if (!res.ok) return [];
+    const pending = res.data.find((p) => p.status === 'PENDING_PICKUP') ?? res.data[0];
+    if (pending) {
+      setSelectedParcelId(pending.id);
+      if (pending.pickupOtp) setSelectedOtp(pending.pickupOtp);
+    }
+    return res.data.map((parcel) => ({
+      id: parcel.id,
+      title: `${parcel.courierCompany} • Flat ${parcel.recipientFlat}`,
+      subtitle: `Recipient: ${parcel.recipientName} • OTP: ${parcel.pickupOtp}`,
+      status: parcel.status,
+      timestamp: parcel.receivedTime,
+    }));
+  }, []);
 
-          <AppCard style={styles.appCardMarginBottom3}>
-            <Text style={[styles.sectionTitle, createTextColorStyle5(colors.textPrimary)]}>{localizedUiText.m_91140c8d1cad}</Text>
-            {success ? (<View style={styles.successBox}>
-                <Text style={createTextColorStyle(colors.success)}>{localizedUiText.m_16df3cae6505}</Text>
-                <AppButton title={localizedUiText.m_daee7606b339} onPress={() => setSuccess(false)}/>
-              </View>) : (<View>
-                <Text style={[styles.actionText, createTextColorStyle6(colors.textPrimary)]}>{localizedUiText.m_9482f0ba94fd}</Text>
-                <AppButton title={localizedUiText.m_bb791fe68da8} onPress={handleAction} loading={isSubmitting}/>
-              </View>)}
-          </AppCard>
-        </ScrollView>
-      </SafeAreaView>
-    </ScreenContainer>);
+  return (
+    <WorkflowWorkspaceScreen
+      title="Parcel QR & OTP Handover"
+      subtitle="Present your dynamic QR token or 6-digit pickup OTP at the security desk to collect deliveries securely."
+      badgeLabel="PARCEL DESK"
+      workflowCode="PARCEL_OTP"
+      icon="cube-outline"
+      accentColors={['#B45309', '#EA580C']}
+      topSection={
+        <QrBadgeCard
+          value={`societyos://parcel-pickup/${selectedParcelId}/${selectedOtp}`}
+          title="Dynamic Parcel Pickup Token"
+          codeLabel={`OTP: ${selectedOtp}`}
+          subtitle={`Parcel Ref: ${selectedParcelId}`}
+        />
+      }
+      fields={[
+        { key: 'parcelId', label: 'Parcel ID', defaultValue: selectedParcelId, placeholder: 'Enter parcel ID', required: true },
+        { key: 'otpCode', label: '6-Digit Pickup OTP', defaultValue: selectedOtp, keyboardType: 'numeric', placeholder: 'e.g., 482910', required: true },
+      ]}
+      presets={[
+        { label: 'Use Active Parcel', values: { parcelId: selectedParcelId, otpCode: selectedOtp } },
+      ]}
+      submitLabel="Verify OTP & Confirm Pickup"
+      successTitle="Parcel Handover Verified"
+      recordsTitle="Incoming Society Parcels"
+      onLoadRecords={loadParcels}
+      onSubmit={async (values) => {
+        const parcelId = values.parcelId || selectedParcelId;
+        const otp = values.otpCode || selectedOtp;
+        setSelectedParcelId(parcelId);
+        setSelectedOtp(otp);
+        const res = await parcelRepository.confirmPickup(parcelId, otp);
+        return { ok: res.ok, parcelId, status: res.ok ? 'COLLECTED' : 'FAILED' };
+      }}
+      onBack={() => navigation.goBack()}
+    />
+  );
 }
-

@@ -7,12 +7,16 @@ import type { Absent } from "../../shared/types/absence.types";
 import { secureStorage } from '../security/secureStorage';
 import { runtimePolicy } from '../config/runtimePolicy';
 import { getAuthGateway } from './authGateway';
+import {
+    emitSessionChange,
+    getCurrentSession,
+    getSessionSnapshot,
+    setInMemorySession,
+    subscribeToSession,
+} from './sessionMemory';
 
-type SessionListener = () => void;
 type JsonValue = string | number | boolean | null | { [key: string]: JsonValue } | JsonValue[];
 
-let currentSession: AuthSession | null = null;
-const listeners = new Set<SessionListener>();
 const AUTH_SESSION_STORAGE_KEY = 'societyos.auth.session';
 const SECURE_REFRESH_TOKEN_KEY = 'societyos.auth.refreshToken';
 
@@ -25,6 +29,8 @@ const appRoles: readonly AppRole[] = [
 function optionalString(value: JsonValue | Absent): string | Absent {
     return typeof value === 'string' ? value : undefined;
 }
+
+export { getCurrentSession, getSessionSnapshot, subscribeToSession };
 
 function parseStoredSession(raw: string): AuthSession | null {
     const value: JsonValue = JSON.parse(raw);
@@ -56,28 +62,6 @@ function parseStoredSession(raw: string): AuthSession | null {
     };
 }
 
-function emitSessionChange() {
-    listeners.forEach((listener) => listener());
-}
-
-export function getCurrentSession(): AuthSession | null {
-    return currentSession;
-}
-
-export function getSessionSnapshot(): AuthSessionSnapshot {
-    return {
-        session: currentSession,
-        status: currentSession ? 'signedIn' : 'signedOut'
-    };
-}
-
-export function subscribeToSession(listener: SessionListener): () => void {
-    listeners.add(listener);
-    return () => {
-        listeners.delete(listener);
-    };
-}
-
 async function setSecureRefreshToken(token: string): Promise<boolean> {
     const result = await secureStorage.setItem(SECURE_REFRESH_TOKEN_KEY, token);
     return result.success;
@@ -97,7 +81,7 @@ export async function setCurrentSession(session: AuthSession): Promise<void> {
         throw new Error('[SecurityPolicy] Mock sessions are strictly forbidden in production release builds.');
     }
 
-    currentSession = session;
+    setInMemorySession(session);
     const { token, refreshToken, ...untrustedMetadata } = session;
     await AsyncStorage.setItem(AUTH_SESSION_STORAGE_KEY, JSON.stringify(untrustedMetadata));
     if (token) {
@@ -110,7 +94,7 @@ export async function setCurrentSession(session: AuthSession): Promise<void> {
 }
 
 export async function clearCurrentSession(): Promise<void> {
-    currentSession = null;
+    setInMemorySession(null);
     await AsyncStorage.removeItem(AUTH_SESSION_STORAGE_KEY);
     await removeSecureRefreshToken();
     await clearTokens();
@@ -118,16 +102,17 @@ export async function clearCurrentSession(): Promise<void> {
 }
 
 export async function restoreCurrentSession(): Promise<AuthSession | null> {
-    if (currentSession) {
-        if (currentSession.expiresAt && Date.parse(currentSession.expiresAt) <= Date.now()) {
+    const existingSession = getCurrentSession();
+    if (existingSession) {
+        if (existingSession.expiresAt && Date.parse(existingSession.expiresAt) <= Date.now()) {
             await clearCurrentSession();
             return null;
         }
-        if (runtimePolicy.isProduction() && currentSession.isMockSession) {
+        if (runtimePolicy.isProduction() && existingSession.isMockSession) {
             await clearCurrentSession();
             return null;
         }
-        return currentSession;
+        return existingSession;
     }
     const raw = await AsyncStorage.getItem(AUTH_SESSION_STORAGE_KEY);
     if (!raw)
@@ -139,7 +124,6 @@ export async function restoreCurrentSession(): Promise<AuthSession | null> {
             return null;
         }
 
-        // Production policy: Mock sessions can never be restored in production
         if (runtimePolicy.isProduction()) {
             if (restored.isMockSession) {
                 await clearCurrentSession();
@@ -157,9 +141,9 @@ export async function restoreCurrentSession(): Promise<AuthSession | null> {
                     await clearCurrentSession();
                     return null;
                 }
-                currentSession = identityResult.identity;
+                setInMemorySession(identityResult.identity);
                 emitSessionChange();
-                return currentSession;
+                return identityResult.identity;
             } catch {
                 await clearCurrentSession();
                 return null;
@@ -171,12 +155,13 @@ export async function restoreCurrentSession(): Promise<AuthSession | null> {
             return null;
         }
         const secureRefreshToken = await getSecureRefreshToken();
-        currentSession = {
+        const hydrated: AuthSession = {
             ...restored,
             ...(secureRefreshToken ? { refreshToken: secureRefreshToken } : {})
         };
+        setInMemorySession(hydrated);
         emitSessionChange();
-        return currentSession;
+        return hydrated;
     }
     catch {
         await AsyncStorage.removeItem(AUTH_SESSION_STORAGE_KEY);
@@ -195,7 +180,7 @@ export async function clearSensitiveCachedData(): Promise<void> {
             'offline_gate_last_synced',
         ]);
     } catch {
-        // Fallback
+        return;
     }
 }
 

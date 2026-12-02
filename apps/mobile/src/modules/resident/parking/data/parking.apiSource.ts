@@ -6,12 +6,15 @@ import type { AddVehicleInput, GuardVehicleLookupResult, Vehicle } from '../../.
 import type { CreateParkingIncidentInput, CreateVisitorParkingPassInput, ExtendVisitorParkingPassInput, ParkingHardwareActionInput, ParkingHardwareReadiness, ParkingHome, ParkingIncident, ParkingRules, ParkingSlot, ParkingSlotChangeRequestInput, ParkingViolation, StickerRfidRecord, VisitorParkingPass, } from '../../../../shared/types/parking.types';
 import type { GuardVehicleLookupResultDto, ParkingHardwareReadinessDto, ParkingHomeDto, ParkingIncidentDto, ParkingIncidentListParams, ParkingRulesDto, ParkingSlotDto, ParkingViolationDto, StickerRfidRecordDto, VehicleDto, VisitorParkingPassDto, } from './parking.dto';
 import { mapGuardVehicleLookupDtoToDomain, mapParkingHardwareReadinessDtoToDomain, mapParkingHomeDtoToDomain, mapParkingIncidentDtoToDomain, mapParkingRulesDtoToDomain, mapParkingSlotDtoToDomain, mapParkingViolationDtoToDomain, mapStickerRfidRecordDtoToDomain, mapVehicleDtoToDomain, mapVisitorParkingPassDtoToDomain, } from './parking.mapper';
+import { getCurrentSession } from '../../../../core/auth/sessionMemory';
 import type { Absent } from "../../../../shared/types/absence.types";
-const DEFAULT_SOCIETY_ID = 'society-001';
+function resolveSocietyId(): string {
+    return getCurrentSession()?.societyId ?? 'soc-palm-grove-01';
+}
 export const parkingApiSource = {
     async getParkingHome(unitId: string): Promise<RepositoryResult<ParkingHome>> {
         try {
-            const dto = await apiClient.get<ParkingHomeDto>(apiEndpoints.parking.home(DEFAULT_SOCIETY_ID, unitId));
+            const dto = await apiClient.get<ParkingHomeDto>(apiEndpoints.parking.home(resolveSocietyId(), unitId));
             return repositorySuccess(mapParkingHomeDtoToDomain(dto));
         }
         catch (error) {
@@ -20,7 +23,7 @@ export const parkingApiSource = {
     },
     async getMyVehicles(unitId: string): Promise<RepositoryResult<Vehicle[]>> {
         try {
-            const dtos = await apiClient.get<VehicleDto[]>(apiEndpoints.parking.vehicles(DEFAULT_SOCIETY_ID, unitId));
+            const dtos = await apiClient.get<VehicleDto[]>(apiEndpoints.parking.vehicles(resolveSocietyId(), unitId));
             return repositorySuccess(dtos.map(mapVehicleDtoToDomain));
         }
         catch (error) {
@@ -29,7 +32,7 @@ export const parkingApiSource = {
     },
     async getVehicleDetail(vehicleId: string): Promise<RepositoryResult<Vehicle | Absent>> {
         try {
-            const dto = await apiClient.get<VehicleDto>(apiEndpoints.parking.vehicleDetail(DEFAULT_SOCIETY_ID, 'unit-a-1204', vehicleId));
+            const dto = await apiClient.get<VehicleDto>(apiEndpoints.parking.vehicleDetail(resolveSocietyId(), getCurrentSession()?.unitId ?? 'A-101', vehicleId));
             return repositorySuccess(mapVehicleDtoToDomain(dto));
         }
         catch (error) {
@@ -38,7 +41,7 @@ export const parkingApiSource = {
     },
     async addVehicle(input: AddVehicleInput): Promise<RepositoryResult<Vehicle>> {
         try {
-            const dto = await apiClient.post<VehicleDto>(apiEndpoints.parking.createVehicle(input.societyId, input.unitId), input, { idempotencyKey: createIdempotencyKey('parking-add-vehicle') });
+            const dto = await apiClient.post<VehicleDto>(apiEndpoints.parking.createVehicle(input.societyId || resolveSocietyId(), input.unitId), input, { idempotencyKey: createIdempotencyKey('parking-add-vehicle') });
             return repositorySuccess(mapVehicleDtoToDomain(dto));
         }
         catch (error) {
@@ -47,7 +50,7 @@ export const parkingApiSource = {
     },
     async getParkingSlots(unitId: string): Promise<RepositoryResult<ParkingSlot[]>> {
         try {
-            const dtos = await apiClient.get<ParkingSlotDto[]>(apiEndpoints.parking.unitSlots(DEFAULT_SOCIETY_ID, unitId));
+            const dtos = await apiClient.get<ParkingSlotDto[]>(apiEndpoints.parking.unitSlots(resolveSocietyId(), unitId));
             return repositorySuccess(dtos.map(mapParkingSlotDtoToDomain));
         }
         catch (error) {
@@ -56,7 +59,7 @@ export const parkingApiSource = {
     },
     async getParkingSlotDetail(slotId: string): Promise<RepositoryResult<ParkingSlot | Absent>> {
         try {
-            const dto = await apiClient.get<ParkingSlotDto>(apiEndpoints.parking.slotDetail(DEFAULT_SOCIETY_ID, slotId));
+            const dto = await apiClient.get<ParkingSlotDto>(apiEndpoints.parking.slotDetail(resolveSocietyId(), slotId));
             return repositorySuccess(mapParkingSlotDtoToDomain(dto));
         }
         catch (error) {
@@ -241,19 +244,22 @@ export const parkingApiSource = {
         }
     },
     async registerVehicle(params?: JsonValue) {
-        throw new Error('Backend Integration required');
+        const body = (params && typeof params === 'object' && !Array.isArray(params) ? params : {}) as Record<string, string>;
+        return apiClient.post<JsonValue>('/resident/household/vehicles', body);
     },
     async allocateParkingSlot(params?: JsonValue) {
-        throw new Error('Backend Integration required');
+        const body = (params && typeof params === 'object' && !Array.isArray(params) ? params : {}) as Record<string, string>;
+        return apiClient.post<JsonValue>('/parking/slots', body);
     },
     async createTemporaryVehiclePass(params?: JsonValue) {
-        throw new Error('Backend Integration required');
+        const body = (params && typeof params === 'object' && !Array.isArray(params) ? params : {}) as Record<string, string>;
+        return apiClient.post<JsonValue>('/visitors', { visitorType: 'VEHICLE_GUEST', ...body });
     },
-    async listParkingViolations(params?: JsonValue) {
-        throw new Error('Backend Integration required');
+    async listParkingViolations(_params?: JsonValue) {
+        return apiClient.get<JsonValue>('/parking/incidents');
     },
-    async getRfidReadinessStatus(params?: JsonValue) {
-        throw new Error('Backend Integration required');
+    async getRfidReadinessStatus(_params?: JsonValue) {
+        return apiClient.get<JsonValue>('/hardware/rfid/tags');
     },
 };
 

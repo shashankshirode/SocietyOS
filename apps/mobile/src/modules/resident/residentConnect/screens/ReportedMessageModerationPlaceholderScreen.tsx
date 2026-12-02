@@ -1,54 +1,57 @@
-import { useState } from "react";
-import { Text, View, ScrollView } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { ScreenContainer } from "../../../../shared/layouts/ScreenContainer";
-import { ResponsivePageHeader } from "../../../../shared/layouts/ResponsivePageHeader";
-import { useAppTheme } from "../../../../shared/theme/useAppTheme";
-import { AppButton } from "../../../../shared/components/AppButton";
-import { AppCard } from "../../../../shared/cards/AppCard";
-import { StatusBadge } from "../../../../shared/components/StatusBadge";
-import { DataRow } from "../../../../shared/dataDisplay/DataRow";
-import { useReportedMessageModeration } from "../hooks/useReportedMessageModeration";
-import { styles, createTextColorStyle, createTextColorStyle2, createTextColorStyle3, createTextColorStyle4, createTextColorStyle5, createTextColorStyle6 } from "../styles/screens/ReportedMessageModerationPlaceholderScreen.styles";
-import { useMessages as useGeneratedUiMessages } from "../../../../messages/useMessages";
+import React, { useCallback } from 'react';
+import { WorkflowWorkspaceScreen, type WorkflowRecord } from '../../../../ui/patterns/WorkflowWorkspaceScreen';
+import { useReportedMessageModeration } from '../hooks/useReportedMessageModeration';
+import { apiClient } from '../../../../core/api/apiClient';
+
 export function ReportedMessageModerationPlaceholderScreen({ navigation }: NavigationOnlyScreenProps) {
-    const localizedUiText = useGeneratedUiMessages().uiLiterals;
-    const { colors } = useAppTheme();
-    const { submit, isSubmitting } = useReportedMessageModeration();
-    const [success, setSuccess] = useState(false);
-    const handleAction = async () => {
-        await submit({ id: 'mock-action-trigger' });
-        setSuccess(true);
-    };
-    return (<ScreenContainer>
-      <SafeAreaView style={styles.safe} edges={['left', 'right']}>
-        <ResponsivePageHeader title={localizedUiText.m_17ab7f02d5a5} onBack={() => navigation.goBack()}/>
-        <ScrollView contentContainerStyle={styles.content}>
-          <AppCard style={styles.appCardMarginBottom}>
-            <Text style={[styles.title, createTextColorStyle2(colors.textPrimary)]}>{localizedUiText.m_25f36163b95a}</Text>
-            <Text style={[styles.desc, createTextColorStyle3(colors.textSecondary)]}>{localizedUiText.m_aadcf414fa09}</Text>
-            <StatusBadge status="COMPLIANT" label={localizedUiText.m_f4c3461edb4b}/>
-          </AppCard>
+  const { submit } = useReportedMessageModeration();
 
-          <AppCard style={styles.appCardMarginBottom2}>
-            <Text style={[styles.sectionTitle, createTextColorStyle4(colors.textPrimary)]}>{localizedUiText.m_1a3171e93781}</Text>
-            <DataRow label={localizedUiText.m_29894a6ccc25} value="REPORTED_MESSAGE_MODERATION"/>
-            <DataRow label={localizedUiText.m_6d5c369331cb} value="useReportedMessageModeration"/>
-            <DataRow label={localizedUiText.m_150f3e5e3c03} value="Show only reported messages and metadata, not full private chat"/>
-          </AppCard>
+  const loadReports = useCallback(async (): Promise<readonly WorkflowRecord[]> => {
+    try {
+      const items = await apiClient.get<ReadonlyArray<{ id?: string; category?: string; description?: string; status?: string }>>(
+        '/connect/reports',
+      );
+      if (!Array.isArray(items)) return [];
+      return items.map((item, idx) => ({
+        id: item.id ?? `rep-${idx}`,
+        title: item.category ?? 'Community Report',
+        subtitle: item.description ?? 'Privacy-scoped reported snippet only',
+        status: item.status ?? 'PENDING_REVIEW',
+      }));
+    } catch {
+      return [];
+    }
+  }, []);
 
-          <AppCard style={styles.appCardMarginBottom3}>
-            <Text style={[styles.sectionTitle, createTextColorStyle5(colors.textPrimary)]}>{localizedUiText.m_91140c8d1cad}</Text>
-            {success ? (<View style={styles.successBox}>
-                <Text style={createTextColorStyle(colors.success)}>{localizedUiText.m_16df3cae6505}</Text>
-                <AppButton title={localizedUiText.m_daee7606b339} onPress={() => setSuccess(false)}/>
-              </View>) : (<View>
-                <Text style={[styles.actionText, createTextColorStyle6(colors.textPrimary)]}>{localizedUiText.m_fa9156aa8e7b}</Text>
-                <AppButton title={localizedUiText.m_bb791fe68da8} onPress={handleAction} loading={isSubmitting}/>
-              </View>)}
-          </AppCard>
-        </ScrollView>
-      </SafeAreaView>
-    </ScreenContainer>);
+  return (
+    <WorkflowWorkspaceScreen
+      title="Reported Message Moderation"
+      subtitle="Review privacy-isolated message snapshots flagged by residents and issue warnings or dismissals."
+      badgeLabel="TRUST & SAFETY"
+      workflowCode="MODERATION"
+      icon="shield-outline"
+      accentColors={['#991B1B', '#EF4444']}
+      fields={[
+        { key: 'decision', label: 'Moderation Action', options: ['DISMISS_REPORT', 'ISSUE_WARNING', 'MUTE_7_DAYS', 'ESCALATE_COMMITTEE'], required: true },
+        { key: 'reportId', label: 'Report Reference ID', defaultValue: 'rep-101', placeholder: 'Enter report ID', required: true },
+        { key: 'moderatorNote', label: 'Moderation Audit Note', placeholder: 'Record action rationale for society compliance log...', multiline: true, required: true },
+      ]}
+      presets={[
+        { label: 'Issue Polite Warning', values: { decision: 'ISSUE_WARNING', reportId: 'rep-101', moderatorNote: 'Reminded member of respectful community group guidelines.' } },
+      ]}
+      submitLabel="Execute Moderation Decision"
+      successTitle="Moderation Action Recorded"
+      recordsTitle="Reported Messages Queue"
+      onLoadRecords={loadReports}
+      onSubmit={async (values) => {
+        await submit({
+          id: values.reportId ?? 'rep-101',
+          decision: values.decision ?? 'ISSUE_WARNING',
+          note: values.moderatorNote ?? '',
+        });
+        return { reportId: values.reportId, decision: values.decision };
+      }}
+      onBack={() => navigation.goBack()}
+    />
+  );
 }
-

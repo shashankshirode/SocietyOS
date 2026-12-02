@@ -1,3 +1,4 @@
+import { apiClient } from '../../../core/api/apiClient';
 import { repositorySuccess, repositoryFailure, type RepositoryResult } from '../../../core/repositories/repository.types';
 import { staffAttendanceApiSource } from '../../staffAttendance/data/staffAttendance.apiSource';
 import type { BiometricDevice, BiometricPunchSyncLog, MonthlyBiometricReportRow, UnknownEmployeeCode, VendorBillingAttendanceSummary } from './biometricAttendance.types';
@@ -32,8 +33,16 @@ export const biometricApiSource = {
 
   registerBiometricDevice: async (input: RegisterBiometricDeviceInput): Promise<RepositoryResult<BiometricDevice>> => {
     try {
+      const reg = await apiClient.post<{ id: string }>('/hardware/devices', {
+        name: input.deviceName,
+        location: input.location,
+        vendorName: input.vendorName,
+        modelName: 'ADMS Terminal',
+        deviceType: 'BIOMETRIC_DEVICE',
+        protocol: 'ZK_ADMS_PUSH',
+      });
       const created: BiometricDevice = {
-        id: `dev-${Date.now().toString(36)}`,
+        id: reg.id,
         deviceName: input.deviceName,
         location: input.location,
         status: 'ONLINE',

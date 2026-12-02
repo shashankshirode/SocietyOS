@@ -1,3 +1,6 @@
+import { apiClient } from '../../../core/api/apiClient';
+import { runtimePolicy } from '../../../core/config/runtimePolicy';
+import type { JsonObject } from '../../../core/api/api.types';
 import type { RepositoryResult } from '../../../core/repositories/repository.types';
 import type {
   HardwareDevice,
@@ -9,6 +12,7 @@ import type {
   HardwareAuditLogEntry,
   HardwareSettingGroup,
   HardwareHomeData,
+  HardwareVendorTemplate,
   DevicePermissionRow,
   HardwarePrivacyRule,
   HardwareReadinessRecord,
@@ -71,9 +75,26 @@ const defaultActor: HardwareActorContext = {
   societyId: 'soc-canonical-01',
 };
 
+export async function fetchHardwareVendorTemplates(deviceType?: string): Promise<RepositoryResult<HardwareVendorTemplate[]>> {
+  try {
+    const data = await apiClient.get<HardwareVendorTemplate[]>(
+      '/hardware/vendor-templates',
+      deviceType ? { query: { deviceType } } : undefined
+    );
+    return ok(data);
+  } catch (e: unknown) {
+    const msg = e instanceof Error ? e.message : 'Failed to list vendor templates';
+    return fail(msg);
+  }
+}
+
 export const hardwareIntegrationApiSource = {
   getHardwareHome: async (): Promise<RepositoryResult<HardwareHomeData>> => {
     try {
+      if (runtimePolicy.isApiMode()) {
+        const dash = await apiClient.get<HardwareHomeData>('/hardware/dashboard');
+        return ok(dash);
+      }
       const data = hardwareHealthObservabilityService.getHardwareHomeData(defaultActor);
       return ok(data);
     } catch (e: unknown) {
@@ -84,6 +105,10 @@ export const hardwareIntegrationApiSource = {
 
   getHardwareDevices: async (): Promise<RepositoryResult<HardwareDevice[]>> => {
     try {
+      if (runtimePolicy.isApiMode()) {
+        const devices = await apiClient.get<HardwareDevice[]>('/hardware/devices');
+        return ok(devices);
+      }
       const devices = deviceRegistryService.listDevices(defaultActor);
       return ok(devices);
     } catch (e: unknown) {
@@ -107,6 +132,16 @@ export const hardwareIntegrationApiSource = {
 
   registerHardwareDevice: async (input: RegisterHardwareDeviceCommand): Promise<RepositoryResult<HardwareDevice>> => {
     try {
+      if (runtimePolicy.isApiMode()) {
+        const payload = JSON.parse(JSON.stringify({
+          ...input,
+          deviceType: input.type,
+          vendorName: input.vendor,
+          modelName: input.modelName ?? 'Configurable Model',
+        })) as JsonObject;
+        const created = await apiClient.post<HardwareDevice>('/hardware/devices', payload);
+        return ok(created);
+      }
       const device = deviceRegistryService.registerDevice(defaultActor, input);
       return ok(device);
     } catch (e: unknown) {
@@ -177,6 +212,10 @@ export const hardwareIntegrationApiSource = {
 
   testDeviceSync: async (id: string): Promise<RepositoryResult<{ success: boolean; lastHeartbeat: string }>> => {
     try {
+      if (runtimePolicy.isApiMode()) {
+        await apiClient.post<JsonObject>(`/hardware/devices/${id}/test`, { command: 'STATUS' });
+        return ok({ success: true, lastHeartbeat: new Date().toISOString() });
+      }
       const result = hardwareHealthObservabilityService.recordHeartbeat(id, new Date().toISOString());
       return ok({ success: true, lastHeartbeat: result.status === 'ONLINE' ? new Date().toISOString() : '' });
     } catch (e: unknown) {
@@ -393,6 +432,13 @@ export const hardwareIntegrationApiSource = {
 
   requestBoomBarrierManualOverride: async (input: RequestBarrierOverrideCommand): Promise<RepositoryResult<{ commandId: string; state: string }>> => {
     try {
+      if (runtimePolicy.isApiMode()) {
+        const res = await apiClient.post<{ deviceId: string; status: string }>(
+          `/hardware/boom-barriers/${input.barrierId}/command`,
+          { command: 'OPEN', reason: input.reason }
+        );
+        return ok({ commandId: res.deviceId, state: res.status });
+      }
       const guardActor: HardwareActorContext = {
         userId: 'guard-01',
         userName: 'Gate Guard',
@@ -877,6 +923,12 @@ export const hardwareIntegrationApiSource = {
   },
 
   updateHardwareSettings: async (input: UpdateHardwareSettingsCommand): Promise<RepositoryResult<{ success: boolean }>> => {
+    if (runtimePolicy.isApiMode()) {
+      await apiClient.put('/society-setup/settings', {
+        settingKey: 'hardware_automation',
+        settingValue: JSON.parse(JSON.stringify(input)) as JsonObject,
+      });
+    }
     return ok({ success: true });
   },
 };

@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, Pressable, Share, Platform } from 'react-native';
-import Svg, { Path, Rect } from 'react-native-svg';
+import Svg, { Path } from 'react-native-svg';
+import QRCode from 'react-native-qrcode-svg';
+import { HapticFeedback } from '../../../../shared/utils/haptics';
+import { AppToast } from '../../../../ui/feedback/ToastProvider';
 import {
   FONT_FAMILY_INTER,
   FONT_FAMILY_INTER_MEDIUM,
@@ -23,6 +26,7 @@ export function VisitorPassDisplay({
   const [shareSuccessMessage, setShareSuccessMessage] = useState<string | null>(null);
 
   const handleShare = async () => {
+    HapticFeedback.light();
     const shareMessage = `Society OS Visitor Pass\nVisitor: ${pass.name}\nPass Code: ${pass.passCode}\nUnit: ${pass.flatNumber} (${pass.tower})\nValid: ${pass.expectedWindow}\nShow this pass at Gate 01 on arrival.`;
     try {
       if (Platform.OS !== 'web' && Share?.share) {
@@ -32,10 +36,11 @@ export function VisitorPassDisplay({
         });
       } else {
         setShareSuccessMessage('Pass details copied for sharing.');
+        AppToast.show({ title: 'Visitor pass ready to share', tone: 'success' });
         setTimeout(() => setShareSuccessMessage(null), 3000);
       }
     } catch {
-      // Ignore user cancellations
+      AppToast.show({ title: 'Share dismissed', tone: 'info' });
     }
   };
 
@@ -77,36 +82,14 @@ export function VisitorPassDisplay({
         </View>
       </View>
 
-      {/* Prominent High Contrast QR Simulation Frame */}
       <View style={styles.qrArea}>
         <View style={styles.qrFrame}>
-          {/* Simulated High-Res QR Grid */}
-          <Svg width={160} height={160} viewBox="0 0 100 100">
-            {/* Background */}
-            <Rect width="100" height="100" fill="#FFFFFF" rx="8" />
-            {/* Top-Left Finder */}
-            <Rect x="10" y="10" width="24" height="24" fill="#064F45" rx="4" />
-            <Rect x="14" y="14" width="16" height="16" fill="#FFFFFF" rx="2" />
-            <Rect x="18" y="18" width="8" height="8" fill="#064F45" rx="1" />
-            {/* Top-Right Finder */}
-            <Rect x="66" y="10" width="24" height="24" fill="#064F45" rx="4" />
-            <Rect x="70" y="14" width="16" height="16" fill="#FFFFFF" rx="2" />
-            <Rect x="74" y="18" width="8" height="8" fill="#064F45" rx="1" />
-            {/* Bottom-Left Finder */}
-            <Rect x="10" y="66" width="24" height="24" fill="#064F45" rx="4" />
-            <Rect x="14" y="70" width="16" height="16" fill="#FFFFFF" rx="2" />
-            <Rect x="18" y="74" width="8" height="8" fill="#064F45" rx="1" />
-            {/* Pattern Dots */}
-            <Rect x="42" y="14" width="6" height="6" fill="#064F45" />
-            <Rect x="52" y="20" width="6" height="6" fill="#064F45" />
-            <Rect x="42" y="30" width="16" height="6" fill="#064F45" />
-            <Rect x="44" y="44" width="12" height="12" fill="#064F45" rx="2" />
-            <Rect x="66" y="44" width="8" height="6" fill="#064F45" />
-            <Rect x="80" y="52" width="10" height="6" fill="#064F45" />
-            <Rect x="66" y="66" width="6" height="12" fill="#064F45" />
-            <Rect x="76" y="72" width="14" height="6" fill="#064F45" />
-            <Rect x="42" y="78" width="16" height="6" fill="#064F45" />
-          </Svg>
+          <QRCode
+            value={`societyos://visitor-pass/${pass.passCode}/${pass.id}/${pass.flatNumber}`}
+            size={156}
+            backgroundColor="#FFFFFF"
+            color="#064F45"
+          />
         </View>
         <Text style={styles.passCodeLabel}>Pass Code</Text>
         <Text style={styles.passCodeValue}>{pass.passCode}</Text>

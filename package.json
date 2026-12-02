@@ -4,6 +4,13 @@
   "private": true,
   "description": "Society OS — Complete Community and Society Management Monorepo",
   "scripts": {
+    "api:test": "cd apps/api && ./mvnw test",
+    "api:verify": "cd apps/api && ./mvnw clean verify",
+    "api:build": "cd apps/api && ./mvnw package -DskipTests",
+    "api:start": "cd apps/api && ./mvnw spring-boot:run",
+    "deploy:local:db": "docker compose -f infra/local/compose.yaml up -d",
+    "deploy:prod:up": "docker compose --env-file infra/production/.env -f infra/production/compose.yaml up -d --build",
+    "deploy:prod:down": "docker compose -f infra/production/compose.yaml down",
     "mobile:start": "npm --prefix apps/mobile run start",
     "mobile:android": "npm --prefix apps/mobile run android",
     "mobile:ios": "npm --prefix apps/mobile run ios",
@@ -18,6 +25,7 @@
     "mobile:verify:localized-ui": "npm --prefix apps/mobile run verify:localized-ui",
     "mobile:verify:types": "npm --prefix apps/mobile run verify:types",
     "mobile:verify:clean-source": "npm --prefix apps/mobile run verify:clean-source",
-    "mobile:export": "npm --prefix apps/mobile exec expo export --platform ios"
+    "mobile:export": "npm --prefix apps/mobile exec expo export --platform ios",
+    "mobile:export:web": "npm --prefix apps/mobile exec expo export --platform web"
   }
 }

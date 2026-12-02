@@ -1,55 +1,66 @@
-import { useState } from "react";
-import { Text, View, ScrollView } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { ScreenContainer } from "../../../../shared/layouts/ScreenContainer";
-import { ResponsivePageHeader } from "../../../../shared/layouts/ResponsivePageHeader";
-import { useAppTheme } from "../../../../shared/theme/useAppTheme";
-import { AppButton } from "../../../../shared/components/AppButton";
-import { AppCard } from "../../../../shared/cards/AppCard";
-import { StatusBadge } from "../../../../shared/components/StatusBadge";
-import { DataRow } from "../../../../shared/dataDisplay/DataRow";
-import { useBillingCorrection } from "../hooks/useBillingCorrection";
-import type { BillingPlaceholderScreenProps } from "./billingPlaceholderScreen.types";
-import { styles, createTextColorStyle, createTextColorStyle2, createTextColorStyle3, createTextColorStyle4, createTextColorStyle5, createTextColorStyle6 } from "../styles/screens/ReversalCorrectionPlaceholderScreen.styles";
-import { useMessages as useGeneratedUiMessages } from "../../../../messages/useMessages";
+import React, { useCallback } from 'react';
+import { WorkflowWorkspaceScreen, type WorkflowRecord } from '../../../../ui/patterns/WorkflowWorkspaceScreen';
+import { useBillingCorrection } from '../hooks/useBillingCorrection';
+import type { BillingPlaceholderScreenProps } from './billingPlaceholderScreen.types';
+import { apiClient } from '../../../../core/api/apiClient';
+import { apiEndpoints } from '../../../../core/api/apiEndpoints';
+
 export function ReversalCorrectionPlaceholderScreen({ navigation }: BillingPlaceholderScreenProps) {
-    const localizedUiText = useGeneratedUiMessages().uiLiterals;
-    const { colors } = useAppTheme();
-    const { submit, isSubmitting } = useBillingCorrection();
-    const [success, setSuccess] = useState(false);
-    const handleAction = async () => {
-        await submit({ id: 'mock-action-trigger' });
-        setSuccess(true);
-    };
-    return (<ScreenContainer>
-      <SafeAreaView style={styles.safe} edges={['left', 'right']}>
-        <ResponsivePageHeader title={localizedUiText.m_fd2e172baac5} onBack={() => navigation.goBack()}/>
-        <ScrollView contentContainerStyle={styles.content}>
-          <AppCard style={styles.appCardMarginBottom}>
-            <Text style={[styles.title, createTextColorStyle2(colors.textPrimary)]}>{localizedUiText.m_25f36163b95a}</Text>
-            <Text style={[styles.desc, createTextColorStyle3(colors.textSecondary)]}>{localizedUiText.m_3d07cf6896be}</Text>
-            <StatusBadge status="COMPLIANT" label={localizedUiText.m_f4c3461edb4b}/>
-          </AppCard>
+  const { submit } = useBillingCorrection();
 
-          <AppCard style={styles.appCardMarginBottom2}>
-            <Text style={[styles.sectionTitle, createTextColorStyle4(colors.textPrimary)]}>{localizedUiText.m_1a3171e93781}</Text>
-            <DataRow label={localizedUiText.m_29894a6ccc25} value="REVERSAL_CORRECTION"/>
-            <DataRow label={localizedUiText.m_6d5c369331cb} value="useBillingCorrection"/>
-            <DataRow label={localizedUiText.m_150f3e5e3c03} value="Create reversal/correction request with reason"/>
-          </AppCard>
+  const loadRecentCorrections = useCallback(async (): Promise<readonly WorkflowRecord[]> => {
+    try {
+      const ledger = await apiClient.get<{ entries?: ReadonlyArray<{ id?: string; description?: string; amount?: number; entryType?: string; createdAt?: string }> }>(
+        apiEndpoints.billing.residentLedger,
+      );
+      const list = Array.isArray(ledger?.entries) ? ledger.entries : [];
+      return list.slice(0, 8).map((entry, idx) => ({
+        id: entry.id ?? `led-${idx}`,
+        title: entry.description ?? 'Ledger Adjustment',
+        subtitle: `Amount: INR ${entry.amount ?? 0} • Type: ${entry.entryType ?? 'ADJUSTMENT'}`,
+        status: 'POSTED',
+        timestamp: entry.createdAt,
+      }));
+    } catch {
+      return [];
+    }
+  }, []);
 
-          <AppCard style={styles.appCardMarginBottom3}>
-            <Text style={[styles.sectionTitle, createTextColorStyle5(colors.textPrimary)]}>{localizedUiText.m_91140c8d1cad}</Text>
-            {success ? (<View style={styles.successBox}>
-                <Text style={createTextColorStyle(colors.success)}>{localizedUiText.m_16df3cae6505}</Text>
-                <AppButton title={localizedUiText.m_daee7606b339} onPress={() => setSuccess(false)}/>
-              </View>) : (<View>
-                <Text style={[styles.actionText, createTextColorStyle6(colors.textPrimary)]}>{localizedUiText.m_10ca968c5d15}</Text>
-                <AppButton title={localizedUiText.m_bb791fe68da8} onPress={handleAction} loading={isSubmitting}/>
-              </View>)}
-          </AppCard>
-        </ScrollView>
-      </SafeAreaView>
-    </ScreenContainer>);
+  return (
+    <WorkflowWorkspaceScreen
+      title="Billing Reversal & Credit Note"
+      subtitle="Post double-entry ledger reversals, late-fee waivers, or GST adjustments with maker-checker audit trail."
+      badgeLabel="GL ADJUSTMENT"
+      workflowCode="REVERSAL"
+      icon="swap-horizontal-outline"
+      accentColors={['#92400E', '#D97706']}
+      fields={[
+        { key: 'adjustmentType', label: 'Adjustment Type', options: ['LATE_FEE_WAIVER', 'CREDIT_NOTE', 'REVERSAL', 'GST_CORRECTION'], required: true },
+        { key: 'billId', label: 'Bill or Ledger Reference ID', placeholder: 'e.g., bill-a1204-nov', required: true },
+        { key: 'amount', label: 'Adjustment Amount (INR)', placeholder: 'e.g., 500', keyboardType: 'numeric', required: true },
+        { key: 'reason', label: 'Audit Justification Reason', placeholder: 'Approved by Managing Committee...', multiline: true, required: true },
+      ]}
+      presets={[
+        { label: 'Waive Late Penalty', values: { adjustmentType: 'LATE_FEE_WAIVER', billId: 'BILL-2026-11', amount: '250', reason: 'First-time grace waiver approved by Treasurer' } },
+        { label: 'Duplicate Payment Reversal', values: { adjustmentType: 'REVERSAL', billId: 'TXN-DUP-104', amount: '4500', reason: 'Duplicate UPI debit reversed back to unit ledger' } },
+      ]}
+      submitLabel="Post Ledger Reversal Request"
+      successTitle="Ledger Adjustment Submitted"
+      recordsTitle="Recent Ledger Entries"
+      onLoadRecords={loadRecentCorrections}
+      onSubmit={async (values) => {
+        const res = await apiClient.post<JsonValue>(
+          `/accounting/ledger/${encodeURIComponent(values.billId ?? 'BILL-ADJ')}/reverse`,
+          {
+            adjustmentType: values.adjustmentType,
+            amount: Number(values.amount || '0'),
+            reason: values.reason,
+          },
+        );
+        await submit({ id: values.billId ?? 'BILL-ADJ' });
+        return res;
+      }}
+      onBack={() => navigation.goBack()}
+    />
+  );
 }
-

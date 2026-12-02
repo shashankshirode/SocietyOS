@@ -88,11 +88,23 @@ export const nocApiSource = {
             return repositoryFailure(repositoryErrorFromUnknown(error as Error));
         }
     },
-    async approveNocRequest(requestId: string): Promise<RepositoryResult<any>> {
-        return repositorySuccess({ id: requestId, status: 'APPROVED' });
+    async approveNocRequest(requestId: string): Promise<RepositoryResult<{ id: string; status: string }>> {
+        try {
+            const res = await apiClient.post<{ id: string; status: string }>(`/noc-requests/${requestId}/approve`, {});
+            return repositorySuccess(res);
+        }
+        catch (error) {
+            return repositoryFailure(repositoryErrorFromUnknown(error as Error));
+        }
     },
-    async rejectNocRequest(requestId: string, reason: string): Promise<RepositoryResult<any>> {
-        return repositorySuccess({ id: requestId, status: 'REJECTED' });
+    async rejectNocRequest(requestId: string, reason: string): Promise<RepositoryResult<{ status: string }>> {
+        try {
+            const res = await apiClient.post<{ status: string }>(`/noc-requests/${requestId}/reject`, { reason });
+            return repositorySuccess(res);
+        }
+        catch (error) {
+            return repositoryFailure(repositoryErrorFromUnknown(error as Error));
+        }
     },
 };
 

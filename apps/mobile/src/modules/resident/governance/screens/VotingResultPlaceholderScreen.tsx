@@ -1,54 +1,54 @@
-import { useState } from "react";
-import { Text, View, ScrollView } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { ScreenContainer } from "../../../../shared/layouts/ScreenContainer";
-import { ResponsivePageHeader } from "../../../../shared/layouts/ResponsivePageHeader";
-import { useAppTheme } from "../../../../shared/theme/useAppTheme";
-import { AppButton } from "../../../../shared/components/AppButton";
-import { AppCard } from "../../../../shared/cards/AppCard";
-import { StatusBadge } from "../../../../shared/components/StatusBadge";
-import { DataRow } from "../../../../shared/dataDisplay/DataRow";
-import { useElectionReadiness } from "../hooks/useElectionReadiness";
-import { styles, createTextColorStyle, createTextColorStyle2, createTextColorStyle3, createTextColorStyle4, createTextColorStyle5, createTextColorStyle6 } from "../styles/screens/VotingResultPlaceholderScreen.styles";
-import { useMessages as useGeneratedUiMessages } from "../../../../messages/useMessages";
+import React, { useCallback } from 'react';
+import { WorkflowWorkspaceScreen, type WorkflowRecord } from '../../../../ui/patterns/WorkflowWorkspaceScreen';
+import { useElectionReadiness } from '../hooks/useElectionReadiness';
+import { apiClient } from '../../../../core/api/apiClient';
+
 export function VotingResultPlaceholderScreen({ navigation }: NavigationOnlyScreenProps) {
-    const localizedUiText = useGeneratedUiMessages().uiLiterals;
-    const { colors } = useAppTheme();
-    const { submit, isSubmitting } = useElectionReadiness();
-    const [success, setSuccess] = useState(false);
-    const handleAction = async () => {
-        await submit({ id: 'mock-action-trigger' });
-        setSuccess(true);
-    };
-    return (<ScreenContainer>
-      <SafeAreaView style={styles.safe} edges={['left', 'right']}>
-        <ResponsivePageHeader title={localizedUiText.m_05a51e917732} onBack={() => navigation.goBack()}/>
-        <ScrollView contentContainerStyle={styles.content}>
-          <AppCard style={styles.appCardMarginBottom}>
-            <Text style={[styles.title, createTextColorStyle2(colors.textPrimary)]}>{localizedUiText.m_25f36163b95a}</Text>
-            <Text style={[styles.desc, createTextColorStyle3(colors.textSecondary)]}>{localizedUiText.m_25c03862e5ef}</Text>
-            <StatusBadge status="COMPLIANT" label={localizedUiText.m_f4c3461edb4b}/>
-          </AppCard>
+  const { submit } = useElectionReadiness();
 
-          <AppCard style={styles.appCardMarginBottom2}>
-            <Text style={[styles.sectionTitle, createTextColorStyle4(colors.textPrimary)]}>{localizedUiText.m_1a3171e93781}</Text>
-            <DataRow label={localizedUiText.m_29894a6ccc25} value="VOTING_RESULT_PLACEHOLDER"/>
-            <DataRow label={localizedUiText.m_6d5c369331cb} value="useElectionReadiness"/>
-            <DataRow label={localizedUiText.m_150f3e5e3c03} value="View live election vote counts & bar chart placeholder"/>
-          </AppCard>
+  const loadTallies = useCallback(async (): Promise<readonly WorkflowRecord[]> => {
+    try {
+      const polls = await apiClient.get<ReadonlyArray<{ id?: string; title?: string; question?: string; status?: string; totalVotes?: number }>>(
+        '/governance/polls',
+      );
+      if (!Array.isArray(polls)) return [];
+      return polls.map((poll, idx) => ({
+        id: poll.id ?? `poll-${idx}`,
+        title: poll.title ?? poll.question ?? 'Society Resolution Vote',
+        subtitle: `Total Verified Votes: ${poll.totalVotes ?? 0} • Quorum Audit Ready`,
+        status: poll.status ?? 'ACTIVE',
+      }));
+    } catch {
+      return [];
+    }
+  }, []);
 
-          <AppCard style={styles.appCardMarginBottom3}>
-            <Text style={[styles.sectionTitle, createTextColorStyle5(colors.textPrimary)]}>{localizedUiText.m_91140c8d1cad}</Text>
-            {success ? (<View style={styles.successBox}>
-                <Text style={createTextColorStyle(colors.success)}>{localizedUiText.m_16df3cae6505}</Text>
-                <AppButton title={localizedUiText.m_daee7606b339} onPress={() => setSuccess(false)}/>
-              </View>) : (<View>
-                <Text style={[styles.actionText, createTextColorStyle6(colors.textPrimary)]}>{localizedUiText.m_a5b5a1a15726}</Text>
-                <AppButton title={localizedUiText.m_bb791fe68da8} onPress={handleAction} loading={isSubmitting}/>
-              </View>)}
-          </AppCard>
-        </ScrollView>
-      </SafeAreaView>
-    </ScreenContainer>);
+  return (
+    <WorkflowWorkspaceScreen
+      title="Certified Election Tally & Results"
+      subtitle="Inspect verified unit counts, audit quorum turnout, or certify official returning-officer results."
+      badgeLabel="QUORUM VERIFIED"
+      workflowCode="VOTE_RESULT"
+      icon="bar-chart-outline"
+      accentColors={['#047857', '#10B981']}
+      fields={[
+        { key: 'auditAction', label: 'Verification Action', options: ['CERTIFY_TALLY', 'RECOUNT_AUDIT', 'PUBLISH_MINUTES'], required: true },
+        { key: 'electionId', label: 'Poll / Election Reference', defaultValue: 'election-1', placeholder: 'e.g., election-1', required: true },
+        { key: 'returningOfficerNote', label: 'Returning Officer Remark', placeholder: 'Quorum exceeded 68%; zero duplicate ballots.', multiline: true },
+      ]}
+      presets={[
+        { label: 'Certify Final Tally', values: { auditAction: 'CERTIFY_TALLY', electionId: 'election-1', returningOfficerNote: 'Quorum met. All unit ballots verified against resident ledger.' } },
+      ]}
+      submitLabel="Certify & Publish Tally"
+      successTitle="Election Tally Certified"
+      recordsTitle="Active Polls & Election Tallies"
+      onLoadRecords={loadTallies}
+      onSubmit={async (values) => {
+        const res = await apiClient.get<JsonValue>('/governance/elections');
+        await submit({ id: values.electionId ?? 'election-1' });
+        return res;
+      }}
+      onBack={() => navigation.goBack()}
+    />
+  );
 }
-

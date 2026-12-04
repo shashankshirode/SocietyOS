@@ -72,6 +72,7 @@ export function SocietyAdminDashboardScreen({ navigation }: Props) {
             { id: 'staff-channels', icon: 'staff', label: messages.staff.registration.manageTitle, description: messages.staff.registration.manageDescription, onPress: () => navigation.navigate('StaffAttendanceStack', { screen: 'StaffAttendanceHome' }) },
             { id: 'profile', icon: 'profile', label: String(localizedUiText.m_35a900ba68e9), description: String(localizedUiText.m_868aa5f3af54), onPress: () => navigation.navigate('AdminProfile') },
             { id: 'unit', icon: 'building', label: String(localizedUiText.m_199c39763358), description: String(localizedUiText.m_ce4ff54acf65), onPress: () => navigation.navigate('UnitMaster') },
+            { id: 'buildings-wings', icon: 'building', label: 'Buildings & Wings', description: 'Add or rename custom building names like Ashwa, Shastra, Kanha', onPress: () => navigation.navigate('TowerWingFloorSetup') },
             { id: 'setup', icon: 'unit', label: String(localizedUiText.m_32428ea2bec2), description: String(localizedUiText.m_335e42ca5c8b), onPress: () => navigation.navigate('SocietySetupSummary') },
             { id: 'residents', icon: 'users', label: String(localizedUiText.m_70761c1912c0), description: String(localizedUiText.m_c92294c91c01), onPress: () => navigation.navigate('ResidentDirectoryNew') },
             { id: 'member-accounts-docs', icon: 'users', label: 'Create Member & Docs', description: 'Generate resident accounts & upload verified docs on behalf', onPress: () => navigation.navigate('ResidentDirectory') },
@@ -80,6 +81,7 @@ export function SocietyAdminDashboardScreen({ navigation }: Props) {
             { id: 'complaints', icon: 'complaint', label: String(localizedUiText.m_17218d5840d0), description: String(localizedUiText.m_a4a477449a6b), onPress: () => navigation.navigate('ComplaintControl') },
             { id: 'audit', icon: 'audit', label: String(localizedUiText.m_5428d7fe5929), description: String(localizedUiText.m_f11c064e5d99), onPress: () => navigation.navigate('AdminAuditLog') },
             { id: 'flags', icon: 'settings', label: String(localizedUiText.m_c60c04dc77f9), description: String(localizedUiText.m_0681e481a414), onPress: () => navigation.navigate('FeatureConfiguration') },
+            { id: 'report-product-issue', icon: 'complaint', label: 'Escalate to Product Owner', description: 'Log JIRA-style bugs, escalations & screenshots with proof', onPress: () => navigation.navigate('ReportIssueEscalation') },
             { id: 'logout', icon: 'logout', label: String(localizedUiText.m_9d0310dc0c7e), description: String(localizedUiText.m_f9321cf4f7d0), onPress: () => resetToAppModeSelector(navigation as NavigationProp<ParamListBase>) },
         ]} feedTitle="Urgent admin work" feedItems={dashboard?.feedItems && dashboard.feedItems.length > 0 ? dashboard.feedItems : [
             { id: 'all-clear', title: 'Society Operations Normal', subtitle: 'All complaints and approvals are up to date', status: 'CLEAR', statusTone: 'success' },

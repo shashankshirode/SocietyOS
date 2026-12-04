@@ -2,16 +2,24 @@ import type {
   ActivationResult,
   AuthSession,
   CreateOnboardingPayload,
+  FeatureCatalogItem,
   InviteAdminResponse,
   OnboardingDraft,
   PackageTemplateCode,
   PlatformDashboard,
+  PlatformDataExport,
+  PlatformDrBackup,
+  PlatformOperationalAlert,
   PlatformSociety,
+  PlatformSupportTicket,
   PublicSocietyItem,
+  SaveFeatureCatalogPayload,
   SocietyAdminUser,
   SocietyDetailResponse,
   SocietyEntitlements,
   SocietyFeatureFlag,
+  SocietyHierarchyNode,
+  SocietySubscriptionResponse,
 } from './types';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '/api/v1';
@@ -121,7 +129,7 @@ export const webApi = {
     });
   },
 
-  updateSocietyStatus(societyId: string, status: 'ACTIVE' | 'SUSPENDED') {
+  updateSocietyStatus(societyId: string, status: 'ACTIVE' | 'SUSPENDED' | 'ARCHIVED') {
     return requestJson<{ societyId: string; status: string }>(`/platform/societies/${societyId}/status`, {
       method: 'POST',
       body: JSON.stringify({ status }),
@@ -194,5 +202,220 @@ export const webApi = {
       method: 'POST',
       body: JSON.stringify({ reason }),
     });
+  },
+
+  listSupportTickets() {
+    return requestJson<PlatformSupportTicket[]>('/platform/support-tickets');
+  },
+
+  escalateSupportTicket(ticketId: string, reason: string) {
+    return requestJson<PlatformSupportTicket>(`/platform/support-tickets/${ticketId}/escalate`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    });
+  },
+
+  resolveSupportTicket(ticketId: string, resolutionSummary: string) {
+    return requestJson<PlatformSupportTicket>(`/platform/support-tickets/${ticketId}/resolve`, {
+      method: 'POST',
+      body: JSON.stringify({ resolutionSummary }),
+    });
+  },
+
+  createSupportTicket(payload: {
+    societyId: string;
+    societyName: string;
+    subject: string;
+    issueType?: string;
+    description?: string;
+    stepsToReproduce?: string;
+    moduleArea?: string;
+    category: string;
+    priority: string;
+  }) {
+    return requestJson<PlatformSupportTicket>('/platform/support-tickets', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  addSupportTicketComment(ticketId: string, message: string) {
+    return requestJson<PlatformSupportTicket>(`/platform/support-tickets/${ticketId}/comments`, {
+      method: 'POST',
+      body: JSON.stringify({ message }),
+    });
+  },
+
+  listPlatformAlerts() {
+    return requestJson<PlatformOperationalAlert[]>('/platform/alerts');
+  },
+
+  listBackups() {
+    return requestJson<PlatformDrBackup[]>('/platform/backups');
+  },
+
+  verifyBackup() {
+    return requestJson<PlatformDrBackup>('/platform/backups/verify', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  },
+
+  listDataExports() {
+    return requestJson<PlatformDataExport[]>('/platform/data-exports');
+  },
+
+  createDataExport(payload: {
+    societyId?: string;
+    type: string;
+    reason: string;
+  }) {
+    return requestJson<PlatformDataExport>('/platform/data-exports', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  listGlobalFlags() {
+    return requestJson<SocietyFeatureFlag[]>('/platform/feature-flags');
+  },
+
+  updateGlobalFlag(payload: { flagKey: string; enabled: boolean; reason: string }) {
+    return requestJson<SocietyFeatureFlag>('/platform/feature-flags', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  listFeatureCatalog() {
+    return requestJson<FeatureCatalogItem[]>('/platform/feature-catalog');
+  },
+
+  createFeatureCatalogItem(payload: SaveFeatureCatalogPayload) {
+    return requestJson<FeatureCatalogItem & { syncedSocieties?: number }>('/platform/feature-catalog', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateFeatureCatalogItem(flagKey: string, payload: SaveFeatureCatalogPayload) {
+    return requestJson<FeatureCatalogItem & { syncedSocieties?: number }>(
+      `/platform/feature-catalog/${encodeURIComponent(flagKey)}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      },
+    );
+  },
+
+  getSocietyHierarchy(societyId: string) {
+    return requestJson<SocietyHierarchyNode[]>(`/societies/${societyId}/hierarchy`);
+  },
+
+  addHierarchyNode(
+    societyId: string,
+    payload: { nodeType: string; name: string; code?: string; sortOrder?: number },
+  ) {
+    return requestJson<SocietyHierarchyNode>(`/societies/${societyId}/hierarchy`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateHierarchyNode(
+    societyId: string,
+    nodeId: string,
+    payload: { name?: string; nodeType?: string; code?: string },
+  ) {
+    return requestJson<SocietyHierarchyNode>(`/societies/${societyId}/hierarchy/${nodeId}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteHierarchyNode(societyId: string, nodeId: string) {
+    return requestJson<{ deleted: boolean; id: string }>(`/societies/${societyId}/hierarchy/${nodeId}`, {
+      method: 'DELETE',
+    });
+  },
+
+  getSocietySubscription(societyId: string) {
+    return requestJson<SocietySubscriptionResponse>(`/platform/societies/${societyId}/subscription`);
+  },
+
+  updateSocietySubscription(
+    societyId: string,
+    payload: {
+      planCode?: string;
+      subscriptionStatus?: string;
+      billingCycle?: string;
+      serviceTier?: string;
+      monthlyFeeInr?: number;
+      maxUnitsQuota?: number;
+      autoRenew?: boolean;
+      currentPeriodEnd?: string;
+      publiclyDiscoverable?: boolean;
+      notes?: string;
+      reason?: string;
+    },
+  ) {
+    return requestJson<SocietySubscriptionResponse>(`/platform/societies/${societyId}/subscription`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  partialCancelSubscription(
+    societyId: string,
+    payload: {
+      moduleKeys: string[];
+      targetPlanCode?: string;
+      effectiveMode: 'IMMEDIATE' | 'END_OF_PERIOD';
+      adjustedMonthlyFeeInr?: number;
+      reason: string;
+    },
+  ) {
+    return requestJson<SocietySubscriptionResponse>(
+      `/platform/societies/${societyId}/subscription/partial-cancel`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    );
+  },
+
+  cancelSubscription(
+    societyId: string,
+    payload: {
+      effectiveMode: 'IMMEDIATE' | 'END_OF_PERIOD';
+      suspendSocietyPortal: boolean;
+      reason: string;
+    },
+  ) {
+    return requestJson<SocietySubscriptionResponse>(
+      `/platform/societies/${societyId}/subscription/cancel`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    );
+  },
+
+  reactivateSubscription(
+    societyId: string,
+    payload: {
+      planCode?: string;
+      restorePackageModules?: boolean;
+      monthlyFeeInr?: number;
+      reason?: string;
+    } = {},
+  ) {
+    return requestJson<SocietySubscriptionResponse>(
+      `/platform/societies/${societyId}/subscription/reactivate`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    );
   },
 };

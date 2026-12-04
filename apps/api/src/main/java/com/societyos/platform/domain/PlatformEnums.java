@@ -40,6 +40,10 @@ public final class PlatformEnums {
             return planCode;
         }
 
+        public FeatureCatalog.PlanTier catalogTier() {
+            return catalogTier;
+        }
+
         public Map<String, Boolean> resolveFlagMap() {
             return FeatureCatalog.defaultFlagsForTier(catalogTier);
         }
@@ -76,5 +80,64 @@ public final class PlatformEnums {
     public enum MigrationStatus {
         COMMITTED,
         ROLLED_BACK
+    }
+
+    public enum SubscriptionStatus {
+        ACTIVE,
+        TRIAL,
+        PARTIAL_CANCEL,
+        CANCEL_SCHEDULED,
+        PAUSED,
+        CANCELLED,
+        EXPIRED;
+
+        public static SubscriptionStatus fromRawOrDefault(String raw, SubscriptionStatus fallback) {
+            if (raw == null || raw.isBlank()) {
+                return fallback;
+            }
+            for (SubscriptionStatus v : values()) {
+                if (v.name().equalsIgnoreCase(raw.trim())) {
+                    return v;
+                }
+            }
+            return fallback;
+        }
+    }
+
+    public enum BillingCycle {
+        MONTHLY,
+        QUARTERLY,
+        ANNUAL,
+        CUSTOM;
+
+        public static BillingCycle fromRawOrDefault(String raw, BillingCycle fallback) {
+            if (raw == null || raw.isBlank()) {
+                return fallback;
+            }
+            for (BillingCycle v : values()) {
+                if (v.name().equalsIgnoreCase(raw.trim())) {
+                    return v;
+                }
+            }
+            return fallback;
+        }
+    }
+
+    public enum ServiceTier {
+        STANDARD,
+        PRIORITY,
+        DEDICATED_TAM;
+
+        public static ServiceTier fromRawOrDefault(String raw, ServiceTier fallback) {
+            if (raw == null || raw.isBlank()) {
+                return fallback;
+            }
+            for (ServiceTier v : values()) {
+                if (v.name().equalsIgnoreCase(raw.trim())) {
+                    return v;
+                }
+            }
+            return fallback;
+        }
     }
 }

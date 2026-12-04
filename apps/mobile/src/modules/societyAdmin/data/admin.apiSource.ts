@@ -114,6 +114,26 @@ export const adminApiSource = {
     getAuditLogs: async (filters?: Record<string, string>): Promise<AdminAuditLog[]> => {
         const dtos = await apiClient.get<AdminAuditLogDTO[]>(apiEndpoints.adminOffice.auditLogs, { ...includeWhenPresent("query", filters) });
         return dtos.map(adminMappers.toAuditLog);
-    }
+    },
+    listPlatformEscalationTickets: async (): Promise<ReadonlyArray<JsonObject>> => {
+        const res = await apiClient.get<ReadonlyArray<JsonObject>>(apiEndpoints.adminOffice.platformSupportTickets);
+        return Array.isArray(res) ? res : [];
+    },
+    createPlatformEscalationTicket: async (payload: {
+        subject: string;
+        issueType: string;
+        description: string;
+        stepsToReproduce?: string;
+        moduleArea: string;
+        environmentInfo?: string;
+        category: string;
+        priority: string;
+        evidences?: ReadonlyArray<JsonObject>;
+    }): Promise<JsonObject> => {
+        return apiClient.post<JsonObject>(apiEndpoints.adminOffice.platformSupportTickets, payload as unknown as JsonObject);
+    },
+    addPlatformTicketComment: async (ticketId: string, message: string): Promise<JsonObject> => {
+        return apiClient.post<JsonObject>(apiEndpoints.adminOffice.platformSupportTicketComments(ticketId), { message });
+    },
 };
 

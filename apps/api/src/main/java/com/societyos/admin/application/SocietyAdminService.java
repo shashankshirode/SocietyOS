@@ -326,9 +326,9 @@ public class SocietyAdminService {
     }
 
     @Transactional(propagation = Propagation.REQUIRED, isolation = Isolation.READ_COMMITTED)
-    public Map<String, Object> addHierarchyNode(Map<String, Object> body) {
+    public Map<String, Object> addHierarchyNode(String societyId, Map<String, Object> body) {
         TenantContext.requireAnyRole(ApiConstants.ROLE_SOCIETY_ADMIN, ApiConstants.ROLE_SECRETARY, ApiConstants.ROLE_SUPER_ADMIN);
-        UUID sid = TenantContext.requireSocietyId();
+        UUID sid = resolveAndAuthorizeSociety(societyId);
         Map<String, Object> payload = DbSupport.safeBody(body);
         UUID id = UUID.randomUUID();
         String name = DbSupport.strOrDefault(payload.get(ApiConstants.KEY_NAME), "Tower");
@@ -338,6 +338,7 @@ public class SocietyAdminService {
             AdminEnums.SocietyNodeType.class,
             AdminEnums.SocietyNodeType.TOWER
         );
+        int sortOrder = DbSupport.intVal(payload.get("sortOrder"), 1);
         adminRepository.insertHierarchyNode(
             sid,
             id,
@@ -345,9 +346,41 @@ public class SocietyAdminService {
             nodeType,
             name,
             code,
-            DbSupport.intVal(payload.get("sortOrder"), 1)
+            sortOrder
         );
-        return Map.of(ApiConstants.KEY_ID, id.toString(), ApiConstants.KEY_NAME, name, "code", code);
+        return Map.of(
+            ApiConstants.KEY_ID, id.toString(),
+            ApiConstants.KEY_NAME, name,
+            "code", code,
+            "nodeType", nodeType.name(),
+            "sortOrder", sortOrder
+        );
+    }
+
+    @Transactional(propagation = Propagation.REQUIRED, isolation = Isolation.READ_COMMITTED)
+    public Map<String, Object> updateHierarchyNode(String societyId, String nodeId, Map<String, Object> body) {
+        TenantContext.requireAnyRole(ApiConstants.ROLE_SOCIETY_ADMIN, ApiConstants.ROLE_SECRETARY, ApiConstants.ROLE_SUPER_ADMIN);
+        UUID sid = resolveAndAuthorizeSociety(societyId);
+        UUID nid = DbSupport.requireUuid(nodeId, "nodeId");
+        Map<String, Object> payload = DbSupport.safeBody(body);
+        String name = DbSupport.str(payload.get(ApiConstants.KEY_NAME));
+        String code = DbSupport.str(payload.get("code"));
+        AdminEnums.SocietyNodeType nodeType = payload.get("nodeType") != null
+            ? DbSupport.enumOrDefault(payload.get("nodeType"), AdminEnums.SocietyNodeType.class, null)
+            : null;
+        Integer sortOrder = payload.containsKey("sortOrder")
+            ? DbSupport.intVal(payload.get("sortOrder"), 1)
+            : null;
+        return adminRepository.updateHierarchyNode(sid, nid, name, nodeType, code, sortOrder);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRED, isolation = Isolation.READ_COMMITTED)
+    public Map<String, Object> deleteHierarchyNode(String societyId, String nodeId) {
+        TenantContext.requireAnyRole(ApiConstants.ROLE_SOCIETY_ADMIN, ApiConstants.ROLE_SECRETARY, ApiConstants.ROLE_SUPER_ADMIN);
+        UUID sid = resolveAndAuthorizeSociety(societyId);
+        UUID nid = DbSupport.requireUuid(nodeId, "nodeId");
+        adminRepository.deleteHierarchyNode(sid, nid);
+        return Map.of("deleted", true, ApiConstants.KEY_ID, nid.toString());
     }
 
     public Map<String, Object> getSettings(String societyId) {

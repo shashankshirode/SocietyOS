@@ -40,7 +40,12 @@ export class SocietySetupRepository {
 
   static async saveTowerSetup(data: TowerSetupData): Promise<boolean> {
     if (shouldUseApi()) {
-      await apiSource.addTower({ name: data.towerName, sortOrder: data.wingsCount });
+      await apiSource.addHierarchyNode({
+        nodeType: data.nodeType ?? 'TOWER',
+        name: data.towerName,
+        ...(data.code ? { code: data.code } : {}),
+        sortOrder: data.wingsCount,
+      });
       return true;
     }
     return new Promise((resolve) => {
@@ -114,6 +119,46 @@ export class SocietySetupRepository {
 
   static async addFloor(): Promise<boolean> {
     return this.addTower({ towerName: 'Tower Floor', wingsCount: 1, floorsCount: 1, unitsPerFloor: 1 });
+  }
+
+  static async addHierarchyNode(input: {
+    nodeType?: string;
+    name: string;
+    code?: string;
+    sortOrder?: number;
+  }): Promise<JsonValue> {
+    if (shouldUseApi()) {
+      return apiSource.addHierarchyNode({
+        nodeType: input.nodeType ?? 'TOWER',
+        name: input.name,
+        ...(input.code ? { code: input.code } : {}),
+        sortOrder: input.sortOrder ?? 1,
+      });
+    }
+    await this.saveTowerSetup({
+      towerName: input.name,
+      wingsCount: 1,
+      floorsCount: 1,
+      unitsPerFloor: 1,
+    });
+    return { name: input.name, nodeType: input.nodeType ?? 'TOWER' };
+  }
+
+  static async renameHierarchyNode(
+    nodeId: string,
+    input: { name?: string; nodeType?: string; code?: string },
+  ): Promise<JsonValue> {
+    if (shouldUseApi()) {
+      return apiSource.renameHierarchyNode(nodeId, input as JsonObject);
+    }
+    return { id: nodeId, ...input };
+  }
+
+  static async deleteHierarchyNode(nodeId: string): Promise<JsonValue> {
+    if (shouldUseApi()) {
+      return apiSource.deleteHierarchyNode(nodeId);
+    }
+    return { deleted: true, id: nodeId };
   }
 
   static async listUnits(_input?: JsonValue): Promise<UnitDetailInfo[]> {

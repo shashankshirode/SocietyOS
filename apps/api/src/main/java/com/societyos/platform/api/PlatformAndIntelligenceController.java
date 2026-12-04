@@ -121,6 +121,41 @@ public class PlatformAndIntelligenceController {
         return ResponseEntity.ok(ApiResponse.ok(service.updateSocietyFeatures(societyId, body), ApiConstants.extractTraceId(request)));
     }
 
+    @GetMapping("/platform/societies/{societyId}/subscription")
+    @Operation(summary = "Get society subscription plan, billing terms, cancelled services, and event history")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getSocietySubscription(
+            @PathVariable String societyId, HttpServletRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(service.getSocietySubscription(societyId), ApiConstants.extractTraceId(request)));
+    }
+
+    @PutMapping("/platform/societies/{societyId}/subscription")
+    @Operation(summary = "Update society subscription billing cycle, fee, quota, renewal, and service SLA tier")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> updateSocietySubscription(
+            @PathVariable String societyId, @RequestBody Map<String, Object> body, HttpServletRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(service.updateSocietySubscription(societyId, body), ApiConstants.extractTraceId(request)));
+    }
+
+    @PostMapping("/platform/societies/{societyId}/subscription/partial-cancel")
+    @Operation(summary = "Partially cancel selected services or downgrade package for a society")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> partialCancelSubscription(
+            @PathVariable String societyId, @RequestBody Map<String, Object> body, HttpServletRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(service.partialCancelSubscription(societyId, body), ApiConstants.extractTraceId(request)));
+    }
+
+    @PostMapping("/platform/societies/{societyId}/subscription/cancel")
+    @Operation(summary = "Cancel society subscription immediately or schedule cancellation at end of period")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> cancelSubscription(
+            @PathVariable String societyId, @RequestBody Map<String, Object> body, HttpServletRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(service.cancelSubscription(societyId, body), ApiConstants.extractTraceId(request)));
+    }
+
+    @PostMapping("/platform/societies/{societyId}/subscription/reactivate")
+    @Operation(summary = "Reactivate cancelled or partially cancelled society subscription and restore services")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> reactivateSubscription(
+            @PathVariable String societyId, @RequestBody(required = false) Map<String, Object> body, HttpServletRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(service.reactivateSubscription(societyId, body), ApiConstants.extractTraceId(request)));
+    }
+
     @GetMapping("/platform/onboarding-drafts")
     @Operation(summary = "List new society onboarding drafts")
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> listOnboardingDrafts(HttpServletRequest request) {
@@ -171,18 +206,62 @@ public class PlatformAndIntelligenceController {
         return ResponseEntity.ok(ApiResponse.ok(service.updatePlatformFlag(body), ApiConstants.extractTraceId(request)));
     }
 
+    @GetMapping("/platform/feature-catalog")
+    @Operation(summary = "List product feature catalog with package tier assignments")
+    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> listFeatureCatalog(HttpServletRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(service.listFeatureCatalog(), ApiConstants.extractTraceId(request)));
+    }
+
+    @PostMapping("/platform/feature-catalog")
+    @Operation(summary = "Introduce a new product feature and assign it to a minimum package tier")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> createFeatureCatalogItem(
+            @RequestBody Map<String, Object> body, HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+            .body(ApiResponse.ok(service.saveFeatureCatalogItem(null, body), ApiConstants.extractTraceId(request)));
+    }
+
+    @PutMapping("/platform/feature-catalog/{flagKey}")
+    @Operation(summary = "Update feature metadata and package assignment")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> updateFeatureCatalogItem(
+            @PathVariable String flagKey, @RequestBody Map<String, Object> body, HttpServletRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(service.saveFeatureCatalogItem(flagKey, body), ApiConstants.extractTraceId(request)));
+    }
+
     @GetMapping("/platform/support-tickets")
     @Operation(summary = "List platform support cases across societies")
     public ResponseEntity<ApiResponse<List<Map<String, Object>>>> listSupportTickets(HttpServletRequest request) {
         return ResponseEntity.ok(ApiResponse.ok(service.listSupportTickets(), ApiConstants.extractTraceId(request)));
     }
 
+    @GetMapping("/platform/support-tickets/{ticketId}")
+    @Operation(summary = "Get Jira-style ticket detail with description, evidences, and discussion thread")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getSupportTicket(
+            @PathVariable String ticketId, HttpServletRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(service.getSupportTicket(ticketId), ApiConstants.extractTraceId(request)));
+    }
+
     @PostMapping("/platform/support-tickets")
-    @Operation(summary = "Raise a platform support ticket")
+    @Operation(summary = "Raise a Jira-style bug, escalation, or support ticket with description and evidences")
     public ResponseEntity<ApiResponse<Map<String, Object>>> createSupportTicket(
             @RequestBody Map<String, Object> body, HttpServletRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
             .body(ApiResponse.ok(service.createSupportTicket(body), ApiConstants.extractTraceId(request)));
+    }
+
+    @PostMapping("/platform/support-tickets/{ticketId}/comments")
+    @Operation(summary = "Add discussion comment between Society Admin and Product Owner")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> addSupportTicketComment(
+            @PathVariable String ticketId, @RequestBody Map<String, Object> body, HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+            .body(ApiResponse.ok(service.addSupportTicketComment(ticketId, body), ApiConstants.extractTraceId(request)));
+    }
+
+    @PostMapping("/platform/support-tickets/{ticketId}/evidences")
+    @Operation(summary = "Attach screenshot or document evidence to an existing support ticket")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> addSupportTicketEvidences(
+            @PathVariable String ticketId, @RequestBody Map<String, Object> body, HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+            .body(ApiResponse.ok(service.addSupportTicketEvidences(ticketId, body), ApiConstants.extractTraceId(request)));
     }
 
     @PostMapping("/platform/support-tickets/{ticketId}/escalate")

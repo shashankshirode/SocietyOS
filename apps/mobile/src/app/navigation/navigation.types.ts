@@ -1395,6 +1395,7 @@ export type SocietyAdminStackParamList = {
     SocietySetupSummary: Absent;
     SocietyHierarchy: Absent;
     TowerWingFloorSetup: Absent;
+    ReportIssueEscalation: Absent;
     UnitDetail: {
         unitId: string;
     };

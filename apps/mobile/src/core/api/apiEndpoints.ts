@@ -654,6 +654,13 @@ export const apiEndpoints = {
     residentDocuments: (residentId: string) =>
       `/admin/residents/${residentId}/documents`,
     documentVerificationQueue: "/admin/documents/verification",
+    platformSupportTickets: "/platform/support-tickets",
+    platformSupportTicketDetail: (ticketId: string) =>
+      `/platform/support-tickets/${ticketId}`,
+    platformSupportTicketComments: (ticketId: string) =>
+      `/platform/support-tickets/${ticketId}/comments`,
+    platformSupportTicketEvidences: (ticketId: string) =>
+      `/platform/support-tickets/${ticketId}/evidences`,
     updateResident: (residentId: string) => `/admin/residents/${residentId}`,
     requestResidentDocuments: (residentId: string) =>
       `/admin/residents/${residentId}/request-documents`,

@@ -18,7 +18,9 @@ export interface SocietyHierarchyNode {
 }
 
 export interface TowerSetupData {
+  nodeType?: 'TOWER' | 'WING' | 'BLOCK' | 'PHASE' | 'FLOOR' | 'ZONE';
   towerName: string;
+  code?: string;
   wingsCount: number;
   floorsCount: number;
   unitsPerFloor: number;

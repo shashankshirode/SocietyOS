@@ -8,7 +8,10 @@ import com.societyos.shared.api.DbSupport;
 import com.societyos.shared.domain.ErrorCode;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
 import java.sql.Date;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -29,7 +32,7 @@ public class PlatformRepository {
 
     private static final String SQL_DASHBOARD_KPIS = """
         SELECT
-            (SELECT COUNT(*) FROM society) AS total_societies,
+            (SELECT COUNT(*) FROM society WHERE status <> 'ARCHIVED') AS total_societies,
             (SELECT COUNT(*) FROM society WHERE status = :activeStatus) AS active_societies,
             (SELECT COUNT(*) FROM user_account WHERE status = :activeStatus) AS active_users,
             (SELECT COUNT(*) FROM platform_support_ticket WHERE status IN (:openTicketStatus, :inProgressTicketStatus, :escalatedTicketStatus)) AS open_tickets,
@@ -39,17 +42,31 @@ public class PlatformRepository {
 
     private static final String SQL_FIND_ALL_SOCIETIES = """
         SELECT s.*,
+               sub.subscription_status,
+               sub.billing_cycle,
+               sub.service_tier,
+               sub.monthly_fee_inr,
+               sub.current_period_end,
+               sub.auto_renew,
                (SELECT COUNT(*) FROM unit u WHERE u.society_id = s.id) AS unit_count,
                (SELECT COUNT(*) FROM society_membership m WHERE m.society_id = s.id AND m.status = :activeStatus) AS member_count
         FROM society s
+        LEFT JOIN society_subscription sub ON sub.society_id = s.id
         ORDER BY s.name
         """;
 
     private static final String SQL_FIND_SOCIETY_BY_ID = """
         SELECT s.*,
+               sub.subscription_status,
+               sub.billing_cycle,
+               sub.service_tier,
+               sub.monthly_fee_inr,
+               sub.current_period_end,
+               sub.auto_renew,
                (SELECT COUNT(*) FROM unit u WHERE u.society_id = s.id) AS unit_count,
                (SELECT COUNT(*) FROM society_membership m WHERE m.society_id = s.id AND m.status = :activeStatus) AS member_count
         FROM society s
+        LEFT JOIN society_subscription sub ON sub.society_id = s.id
         WHERE s.id = :id
         """;
 
@@ -79,12 +96,12 @@ public class PlatformRepository {
         INSERT INTO platform_onboarding_draft (
             id, society_name, society_type, city, state, address, number_of_towers_wings, approximate_unit_count,
             primary_contact_name, primary_contact_mobile, primary_contact_email, initial_admin_email,
-            launch_mode, default_language, enabled_module_template, notes, status
+            launch_mode, default_language, enabled_module_template, building_names_json, notes, status
         )
         VALUES (
             :id, :sname, :stype, :city, :state, :addr, :towers, :units,
             :cname, :cmob, :cemail, :aemail,
-            :lmode, :lang, :tpl, :notes, :st
+            :lmode, :lang, :tpl, :bnames, :notes, :st
         )
         """;
 
@@ -163,8 +180,16 @@ public class PlatformRepository {
         "SELECT * FROM platform_support_ticket WHERE society_id = :sid ORDER BY created_at DESC";
 
     private static final String SQL_INSERT_SUPPORT_TICKET = """
-        INSERT INTO platform_support_ticket (id, ticket_number, society_id, society_name, reporter_user_id, reporter_name, subject, category, priority)
-        VALUES (:id, :num, :sid, :sname, :rby, :rname, :subj, :cat, :prio)
+        INSERT INTO platform_support_ticket (
+            id, ticket_number, society_id, society_name, reporter_user_id, reporter_name,
+            subject, issue_type, description, steps_to_reproduce, module_area, environment_info,
+            category, priority, evidences_json, comments_json
+        )
+        VALUES (
+            :id, :num, :sid, :sname, :rby, :rname,
+            :subj, :itype, :desc, :steps, :mod, :env,
+            :cat, :prio, :evid, :comm
+        )
         """;
 
     private static final String SQL_FIND_SUPPORT_TICKET =
@@ -305,7 +330,7 @@ public class PlatformRepository {
             UUID id, String societyName, String societyType, String city, String state, String address,
             int towersCount, int approximateUnitCount, String primaryContactName, String primaryContactMobile,
             String primaryContactEmail, String initialAdminEmail, String launchMode, String defaultLanguage,
-            String enabledModuleTemplate, String notes, OnboardingDraftStatus status) {
+            String enabledModuleTemplate, List<String> buildingNames, String notes, OnboardingDraftStatus status) {
         db.update(
             SQL_INSERT_ONBOARDING_DRAFT,
             DbSupport.params()
@@ -324,6 +349,7 @@ public class PlatformRepository {
                 .addValue("lmode", launchMode)
                 .addValue("lang", defaultLanguage)
                 .addValue("tpl", enabledModuleTemplate)
+                .addValue("bnames", db.toJsonb(buildingNames != null ? buildingNames : List.of()))
                 .addValue(ApiConstants.KEY_NOTES, notes)
                 .addValue(PARAM_STATUS, status.name())
         );
@@ -414,8 +440,28 @@ public class PlatformRepository {
         );
     }
 
-    public int seedDefaultTowers(UUID societyId, int rawTowersCount) {
-        int count = Math.clamp(rawTowersCount, 1, 10);
+    public int seedDefaultTowers(UUID societyId, int rawTowersCount, List<String> customBuildingNames) {
+        if (customBuildingNames != null && !customBuildingNames.isEmpty()) {
+            int limit = Math.min(customBuildingNames.size(), 25);
+            for (int i = 0; i < limit; i++) {
+                String cleanName = customBuildingNames.get(i).trim();
+                String codePrefix = cleanName.toUpperCase(java.util.Locale.ROOT).replaceAll("[^A-Z0-9]+", "");
+                String shortPrefix = codePrefix.substring(0, Math.min(4, codePrefix.length()));
+                String code = (shortPrefix.isEmpty() ? "BLD" : shortPrefix) + "-" + String.format("%02d", i + 1);
+                db.update(
+                    SQL_INSERT_TOWER_NODE,
+                    Map.of(
+                        PARAM_ID, UUID.randomUUID(),
+                        PARAM_SID, societyId,
+                        ApiConstants.KEY_NAME, cleanName,
+                        "code", code,
+                        "ord", i + 1
+                    )
+                );
+            }
+            return limit;
+        }
+        int count = Math.clamp(rawTowersCount, 1, 20);
         for (int i = 0; i < count; i++) {
             char suffix = (char) ('A' + i);
             db.update(
@@ -493,16 +539,19 @@ public class PlatformRepository {
     }
 
     public List<Map<String, Object>> findAllSupportTickets() {
-        return db.queryList(SQL_FIND_ALL_SUPPORT_TICKETS, Map.of());
+        return db.queryList(SQL_FIND_ALL_SUPPORT_TICKETS, Map.of()).stream().map(this::enrichTicketRow).toList();
     }
 
     public List<Map<String, Object>> findSocietySupportTickets(UUID societyId) {
-        return db.queryList(SQL_FIND_SOCIETY_SUPPORT_TICKETS, Map.of(PARAM_SID, societyId));
+        return db.queryList(SQL_FIND_SOCIETY_SUPPORT_TICKETS, Map.of(PARAM_SID, societyId))
+            .stream().map(this::enrichTicketRow).toList();
     }
 
     public Map<String, Object> insertSupportTicket(
             UUID id, String ticketNumber, UUID societyId, String societyName, UUID reporterUserId,
-            String reporterName, String subject, String category, String priority) {
+            String reporterName, String subject, String issueType, String description, String stepsToReproduce,
+            String moduleArea, String environmentInfo, String category, String priority,
+            List<Map<String, Object>> evidences, List<Map<String, Object>> comments) {
         db.update(
             SQL_INSERT_SUPPORT_TICKET,
             DbSupport.params()
@@ -513,19 +562,66 @@ public class PlatformRepository {
                 .addValue("rby", reporterUserId)
                 .addValue("rname", reporterName)
                 .addValue("subj", subject)
+                .addValue("itype", issueType)
+                .addValue("desc", description)
+                .addValue("steps", stepsToReproduce)
+                .addValue("mod", moduleArea)
+                .addValue("env", environmentInfo)
                 .addValue("cat", category)
                 .addValue("prio", priority)
+                .addValue("evid", db.toJsonb(evidences != null ? evidences : List.of()))
+                .addValue("comm", db.toJsonb(comments != null ? comments : List.of()))
         );
         return findSupportTicketOrThrow(id, false);
     }
 
     public Map<String, Object> findSupportTicketOrThrow(UUID id, boolean forUpdate) {
-        return db.queryOneOrThrow(
+        Map<String, Object> row = db.queryOneOrThrow(
             forUpdate ? SQL_LOCK_SUPPORT_TICKET : SQL_FIND_SUPPORT_TICKET,
             Map.of(PARAM_ID, id),
             ErrorCode.SUPPORT_TICKET_NOT_FOUND.name(),
             "Support ticket not found"
         );
+        return enrichTicketRow(row);
+    }
+
+    public Map<String, Object> updateTicketComments(UUID id, List<Map<String, Object>> comments) {
+        db.update(
+            "UPDATE platform_support_ticket SET comments_json = :comm, updated_at = now() WHERE id = :id",
+            DbSupport.params().addValue("comm", db.toJsonb(comments)).addValue(PARAM_ID, id)
+        );
+        return findSupportTicketOrThrow(id, false);
+    }
+
+    public Map<String, Object> updateTicketEvidences(UUID id, List<Map<String, Object>> evidences) {
+        db.update(
+            "UPDATE platform_support_ticket SET evidences_json = :evid, updated_at = now() WHERE id = :id",
+            DbSupport.params().addValue("evid", db.toJsonb(evidences)).addValue(PARAM_ID, id)
+        );
+        return findSupportTicketOrThrow(id, false);
+    }
+
+    public List<Map<String, Object>> parseMapList(Object jsonbVal) {
+        List<Map<String, Object>> out = new java.util.ArrayList<>();
+        for (Object item : db.parseJsonList(jsonbVal)) {
+            if (item instanceof Map<?, ?> m) {
+                Map<String, Object> clean = new java.util.LinkedHashMap<>();
+                for (var e : m.entrySet()) {
+                    if (e.getKey() != null) {
+                        clean.put(e.getKey().toString(), e.getValue());
+                    }
+                }
+                out.add(clean);
+            }
+        }
+        return out;
+    }
+
+    private Map<String, Object> enrichTicketRow(Map<String, Object> row) {
+        Map<String, Object> out = new java.util.LinkedHashMap<>(row);
+        out.put("evidences", parseMapList(row.get("evidences_json")));
+        out.put("comments", parseMapList(row.get("comments_json")));
+        return out;
     }
 
     public Map<String, Object> escalateSupportTicket(UUID id, String reason, String assignedTo) {
@@ -625,5 +721,164 @@ public class PlatformRepository {
             Map.of(PARAM_STATUS, MigrationStatus.ROLLED_BACK.name(), PARAM_ID, batchId, PARAM_SID, societyId)
         );
         DbSupport.requireUpdated(updated, ErrorCode.MIGRATION_NOT_FOUND.name(), "Migration batch not found");
+    }
+
+    public Map<String, Object> ensureSocietySubscription(UUID societyId, String normalizedPlan, int maxUnitsQuota, BigDecimal feeInr) {
+        db.update(
+            """
+            INSERT INTO society_subscription (
+                id, society_id, plan_code, subscription_status, billing_cycle, service_tier,
+                monthly_fee_inr, max_units_quota, auto_renew
+            )
+            VALUES (:id, :sid, :plan, 'ACTIVE', 'ANNUAL', 'STANDARD', :fee, :quota, TRUE)
+            ON CONFLICT (society_id) DO NOTHING
+            """,
+            DbSupport.params()
+                .addValue(PARAM_ID, UUID.randomUUID())
+                .addValue(PARAM_SID, societyId)
+                .addValue("plan", normalizedPlan)
+                .addValue("fee", feeInr)
+                .addValue("quota", Math.max(50, maxUnitsQuota))
+        );
+        return findSocietySubscriptionOrThrow(societyId);
+    }
+
+    public Map<String, Object> findSocietySubscriptionOrNull(UUID societyId) {
+        var rows = db.queryList("SELECT * FROM society_subscription WHERE society_id = :sid", Map.of(PARAM_SID, societyId));
+        return rows.isEmpty() ? null : rows.getFirst();
+    }
+
+    public Map<String, Object> findSocietySubscriptionOrThrow(UUID societyId) {
+        return db.queryOneOrThrow(
+            "SELECT * FROM society_subscription WHERE society_id = :sid",
+            Map.of(PARAM_SID, societyId),
+            ErrorCode.NOT_FOUND.name(),
+            "Society subscription record not found"
+        );
+    }
+
+    public List<String> parseStringList(Object jsonbVal) {
+        return db.parseJsonList(jsonbVal).stream()
+            .map(Object::toString)
+            .filter(s -> !s.isBlank())
+            .distinct()
+            .toList();
+    }
+
+    public Map<String, Object> enrichSubscriptionRow(Map<String, Object> row) {
+        Map<String, Object> out = new java.util.LinkedHashMap<>(row);
+        out.put("cancelledModules", parseStringList(row.get("cancelled_modules_json")));
+        out.put("suspendedModules", parseStringList(row.get("suspended_modules_json")));
+        return out;
+    }
+
+    public List<Map<String, Object>> findSubscriptionEvents(UUID societyId) {
+        return db.queryList(
+            "SELECT * FROM society_subscription_event WHERE society_id = :sid ORDER BY created_at DESC LIMIT 30",
+            Map.of(PARAM_SID, societyId)
+        ).stream().map(row -> {
+            Map<String, Object> out = new java.util.LinkedHashMap<>(row);
+            out.put("affectedModules", parseStringList(row.get("affected_modules_json")));
+            return out;
+        }).toList();
+    }
+
+    public Map<String, Object> updateSocietySubscription(
+            UUID societyId,
+            String planCode,
+            String status,
+            String billingCycle,
+            String serviceTier,
+            BigDecimal monthlyFeeInr,
+            int maxUnitsQuota,
+            boolean autoRenew,
+            LocalDate periodEnd,
+            String scheduledCancelMode,
+            LocalDate scheduledCancelAt,
+            List<String> cancelledModules,
+            List<String> suspendedModules,
+            String cancellationReason,
+            String cancelledBy,
+            Instant cancelledAt,
+            String notes) {
+        int updated = db.update(
+            """
+            UPDATE society_subscription
+            SET plan_code = :plan,
+                subscription_status = :st,
+                billing_cycle = :cycle,
+                service_tier = :tier,
+                monthly_fee_inr = :fee,
+                max_units_quota = :quota,
+                auto_renew = :renew,
+                current_period_end = :pend,
+                scheduled_cancel_mode = :scmode,
+                scheduled_cancel_at = :scat,
+                cancelled_modules_json = :cmods,
+                suspended_modules_json = :smods,
+                cancellation_reason = :creason,
+                cancelled_by = :cby,
+                cancelled_at = :cat,
+                notes = :notes,
+                updated_at = now()
+            WHERE society_id = :sid
+            """,
+            DbSupport.params()
+                .addValue(PARAM_SID, societyId)
+                .addValue("plan", planCode)
+                .addValue(PARAM_STATUS, status)
+                .addValue("cycle", billingCycle)
+                .addValue("tier", serviceTier)
+                .addValue("fee", monthlyFeeInr)
+                .addValue("quota", maxUnitsQuota)
+                .addValue("renew", autoRenew)
+                .addValue("pend", Date.valueOf(periodEnd))
+                .addValue("scmode", scheduledCancelMode)
+                .addValue("scat", scheduledCancelAt != null ? Date.valueOf(scheduledCancelAt) : null)
+                .addValue("cmods", db.toJsonb(cancelledModules))
+                .addValue("smods", db.toJsonb(suspendedModules))
+                .addValue("creason", cancellationReason)
+                .addValue("cby", cancelledBy)
+                .addValue("cat", cancelledAt != null ? Timestamp.from(cancelledAt) : null)
+                .addValue("notes", notes)
+        );
+        DbSupport.requireUpdated(updated, ErrorCode.NOT_FOUND.name(), "Society subscription record not found");
+        return findSocietySubscriptionOrThrow(societyId);
+    }
+
+    public void insertSubscriptionEvent(
+            UUID societyId,
+            UUID subscriptionId,
+            String eventType,
+            String prevStatus,
+            String newStatus,
+            String prevPlan,
+            String newPlan,
+            List<String> affectedModules,
+            String effectiveMode,
+            String reason,
+            String actorName) {
+        db.update(
+            """
+            INSERT INTO society_subscription_event (
+                id, society_id, subscription_id, event_type, previous_status, new_status,
+                previous_plan, new_plan, affected_modules_json, effective_mode, reason, actor_name
+            )
+            VALUES (:id, :sid, :subid, :etype, :pst, :nst, :pplan, :nplan, :mods, :emode, :reason, :actor)
+            """,
+            DbSupport.params()
+                .addValue(PARAM_ID, UUID.randomUUID())
+                .addValue(PARAM_SID, societyId)
+                .addValue("subid", subscriptionId)
+                .addValue("etype", eventType)
+                .addValue("pst", prevStatus)
+                .addValue("nst", newStatus)
+                .addValue("pplan", prevPlan)
+                .addValue("nplan", newPlan)
+                .addValue("mods", db.toJsonb(affectedModules))
+                .addValue("emode", effectiveMode)
+                .addValue(ApiConstants.KEY_REASON, reason)
+                .addValue("actor", actorName)
+        );
     }
 }

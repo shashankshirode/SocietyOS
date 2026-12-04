@@ -10,6 +10,7 @@ import { NoticeControlScreen } from '../../modules/societyAdmin/screens/NoticeCo
 import { ComplaintControlScreen } from '../../modules/societyAdmin/screens/ComplaintControlScreen';
 import { AdminAuditLogScreen } from '../../modules/societyAdmin/screens/AdminAuditLogScreen';
 import { FeatureConfigurationScreen } from '../../modules/societyAdmin/screens/FeatureConfigurationScreen';
+import { ReportIssueEscalationScreen } from '../../modules/societyAdmin/screens/ReportIssueEscalationScreen';
 import { AdminAccountScreen } from '../../modules/profile/screens/RoleAccountScreen';
 
 
@@ -53,6 +54,7 @@ export function AdminNavigator() {
         <Stack.Screen name="ComplaintControl" component={ComplaintControlScreen} />
         <Stack.Screen name="AdminAuditLog" component={AdminAuditLogScreen} />
         <Stack.Screen name="FeatureConfiguration" component={FeatureConfigurationScreen} />
+        <Stack.Screen name="ReportIssueEscalation" component={ReportIssueEscalationScreen} />
         <Stack.Screen name="DepartmentChat" component={DepartmentChatStack} />
         <Stack.Screen name="StaffAttendanceStack" component={StaffAttendanceStack} />
 

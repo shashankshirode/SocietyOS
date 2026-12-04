@@ -143,6 +143,20 @@ public enum FeatureCatalog {
             }
             return this.rank >= minimumTier.rank;
         }
+
+        public static PlanTier fromRaw(String raw) {
+            if (raw == null || raw.isBlank()) {
+                return STARTER;
+            }
+            return switch (raw.trim().toUpperCase(java.util.Locale.ROOT)) {
+                case "FREE_LAUNCH", "FREE" -> FREE_LAUNCH;
+                case "STARTER", "STANDARD", "BASIC" -> STARTER;
+                case "GROWTH" -> GROWTH;
+                case "PRO", "PROFESSIONAL" -> PRO;
+                case "FULL_ENTERPRISE", "ENTERPRISE", "GATED_APARTMENT" -> FULL_ENTERPRISE;
+                default -> STARTER;
+            };
+        }
     }
 
     private final String flagKey;

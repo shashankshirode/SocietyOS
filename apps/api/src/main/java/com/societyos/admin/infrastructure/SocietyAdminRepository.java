@@ -353,6 +353,46 @@ public class SocietyAdminRepository {
         );
     }
 
+    public Map<String, Object> updateHierarchyNode(
+            UUID societyId, UUID nodeId, String name, AdminEnums.SocietyNodeType nodeType, String code, Integer sortOrder) {
+        int updated = db.update(
+            """
+            UPDATE society_node
+            SET name = COALESCE(:name, name),
+                node_type = COALESCE(:type, node_type),
+                code = COALESCE(:code, code),
+                sort_order = COALESCE(:ord, sort_order)
+            WHERE id = :id AND society_id = :sid
+            """,
+            DbSupport.params()
+                .addValue(ApiConstants.KEY_ID, nodeId)
+                .addValue(ApiConstants.PARAM_SID, societyId)
+                .addValue(ApiConstants.KEY_NAME, name)
+                .addValue("type", nodeType != null ? nodeType.name() : null)
+                .addValue(KEY_CODE, code)
+                .addValue("ord", sortOrder)
+        );
+        DbSupport.requireUpdated(updated, "HIERARCHY_NODE_NOT_FOUND", "Building / hierarchy node not found");
+        return mapHierarchyRow(db.queryOneOrThrow(
+            "SELECT * FROM society_node WHERE id = :id AND society_id = :sid",
+            Map.of(ApiConstants.KEY_ID, nodeId, ApiConstants.PARAM_SID, societyId),
+            "HIERARCHY_NODE_NOT_FOUND",
+            "Building / hierarchy node not found"
+        ));
+    }
+
+    public void deleteHierarchyNode(UUID societyId, UUID nodeId) {
+        db.update(
+            "UPDATE unit SET node_id = NULL WHERE society_id = :sid AND node_id = :id",
+            Map.of(ApiConstants.PARAM_SID, societyId, ApiConstants.KEY_ID, nodeId)
+        );
+        int deleted = db.update(
+            "DELETE FROM society_node WHERE id = :id AND society_id = :sid",
+            Map.of(ApiConstants.KEY_ID, nodeId, ApiConstants.PARAM_SID, societyId)
+        );
+        DbSupport.requireUpdated(deleted, "HIERARCHY_NODE_NOT_FOUND", "Building / hierarchy node not found");
+    }
+
     public Map<String, Object> getSettings(UUID societyId) {
         var rows = db.queryList(SQL_LIST_SETTINGS, Map.of(ApiConstants.PARAM_SID, societyId));
         Map<String, Object> out = new LinkedHashMap<>();

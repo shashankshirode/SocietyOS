@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -171,12 +172,33 @@ public class SocietyAdminController {
         return ResponseEntity.ok(ApiResponse.ok(adminService.getHierarchy(societyId), ApiConstants.extractTraceId(request)));
     }
 
-    @PostMapping("/society-setup/hierarchy")
-    @Operation(summary = "Add tower, wing, floor or zone node to society hierarchy")
+    @PostMapping({"/society-setup/hierarchy", "/societies/{societyId}/hierarchy"})
+    @Operation(summary = "Add tower, building, wing, floor, block, or zone node to society hierarchy")
     public ResponseEntity<ApiResponse<Map<String, Object>>> addHierarchyNode(
-            @RequestBody(required = false) Map<String, Object> body, HttpServletRequest request) {
+            @PathVariable(required = false) String societyId,
+            @RequestBody(required = false) Map<String, Object> body,
+            HttpServletRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
-            .body(ApiResponse.ok(adminService.addHierarchyNode(body), ApiConstants.extractTraceId(request)));
+            .body(ApiResponse.ok(adminService.addHierarchyNode(societyId, body), ApiConstants.extractTraceId(request)));
+    }
+
+    @PutMapping({"/society-setup/hierarchy/{nodeId}", "/societies/{societyId}/hierarchy/{nodeId}"})
+    @Operation(summary = "Rename or update a building, tower, wing, block, or phase node")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> updateHierarchyNode(
+            @PathVariable(required = false) String societyId,
+            @PathVariable String nodeId,
+            @RequestBody(required = false) Map<String, Object> body,
+            HttpServletRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(adminService.updateHierarchyNode(societyId, nodeId, body), ApiConstants.extractTraceId(request)));
+    }
+
+    @DeleteMapping({"/society-setup/hierarchy/{nodeId}", "/societies/{societyId}/hierarchy/{nodeId}"})
+    @Operation(summary = "Remove a building or hierarchy node")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> deleteHierarchyNode(
+            @PathVariable(required = false) String societyId,
+            @PathVariable String nodeId,
+            HttpServletRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(adminService.deleteHierarchyNode(societyId, nodeId), ApiConstants.extractTraceId(request)));
     }
 
     @GetMapping({"/societies/{societyId}/settings", "/society-setup/settings"})

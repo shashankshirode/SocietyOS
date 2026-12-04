@@ -1,14 +1,18 @@
 package com.societyos.platform.application;
 
 import com.societyos.auth.infrastructure.AuthRepository;
+import com.societyos.platform.domain.PlatformEnums.BillingCycle;
 import com.societyos.platform.domain.PlatformEnums.OnboardingDraftStatus;
 import com.societyos.platform.domain.PlatformEnums.PackageTemplate;
+import com.societyos.platform.domain.PlatformEnums.ServiceTier;
+import com.societyos.platform.domain.PlatformEnums.SubscriptionStatus;
 import com.societyos.platform.domain.PlatformEnums.TriagePriority;
 import com.societyos.platform.infrastructure.PlatformRepository;
 import com.societyos.shared.api.ApiConstants;
 import com.societyos.shared.api.DbSupport;
 import com.societyos.shared.api.SocietyOsException;
 import com.societyos.shared.audit.AuditService;
+import com.societyos.shared.domain.FeatureCatalog;
 import com.societyos.shared.domain.UserRole;
 import com.societyos.shared.featureflags.FeatureFlagService;
 import com.societyos.shared.security.ActorPrincipal;
@@ -18,9 +22,12 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -108,14 +115,17 @@ public class PlatformIntelligenceService {
         return repository.findAllSocieties();
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public Map<String, Object> getSocietyDetail(String societyId) {
         UUID sid = repository.resolveSocietyId(societyId);
         TenantContext.assertSocietyAccess(sid);
-        Map<String, Object> out = new LinkedHashMap<>(repository.findSocietyByIdOrThrow(sid));
+        Map<String, Object> society = repository.findSocietyByIdOrThrow(sid);
+        Map<String, Object> out = new LinkedHashMap<>(society);
         out.put("admins", repository.findSocietyAdmins(sid, ADMIN_LIST_ROLES));
         out.put("features", featureFlagService.listFlags(sid));
         out.put("entitlements", featureFlagService.getSocietyEntitlements(sid));
+        out.put("subscription", ensureSubscriptionForSociety(sid, society));
+        out.put("subscriptionEvents", repository.findSubscriptionEvents(sid));
         return out;
     }
 
@@ -186,6 +196,10 @@ public class PlatformIntelligenceService {
             payload.get(KEY_ADMIN_EMAIL),
             DbSupport.strOrDefault(payload.get("primaryContactEmail"), "admin@societyos.in")
         );
+        List<String> buildingNames = extractBuildingNames(payload);
+        int plannedTowers = buildingNames.isEmpty()
+            ? Math.clamp(DbSupport.intVal(payload.get("numberOfTowersWings"), 2), 1, 25)
+            : Math.clamp(buildingNames.size(), 1, 25);
         return repository.insertOnboardingDraft(
             UUID.randomUUID(),
             societyName,
@@ -193,7 +207,7 @@ public class PlatformIntelligenceService {
             city,
             state,
             DbSupport.str(payload.get("address")),
-            Math.clamp(DbSupport.intVal(payload.get("numberOfTowersWings"), 2), 1, 20),
+            plannedTowers,
             Math.max(1, DbSupport.intVal(payload.get("approximateUnitCount"), 100)),
             contactName,
             normalizedMobile,
@@ -202,6 +216,7 @@ public class PlatformIntelligenceService {
             DbSupport.strOrDefault(payload.get("launchMode"), PackageTemplate.FREE_LAUNCH.planCode()),
             DbSupport.strOrDefault(payload.get("defaultLanguage"), "en-IN"),
             DbSupport.strOrDefault(payload.get("enabledModuleTemplate"), PackageTemplate.FULL_ENTERPRISE.name()),
+            buildingNames,
             DbSupport.str(payload.get(ApiConstants.KEY_NOTES)),
             OnboardingDraftStatus.REVIEW
         );
@@ -213,6 +228,10 @@ public class PlatformIntelligenceService {
         Map<String, Object> payload = DbSupport.safeBody(body);
         String mobileRaw = DbSupport.strOrDefault(payload.get(KEY_CONTACT_MOBILE), "+919000000010");
         String normalizedMobile = DbSupport.normalizePhoneE164(mobileRaw);
+        List<String> buildingNames = extractBuildingNames(payload);
+        int plannedTowers = buildingNames.isEmpty()
+            ? Math.clamp(DbSupport.intVal(payload.get("numberOfTowersWings"), 2), 1, 25)
+            : Math.clamp(buildingNames.size(), 1, 25);
         return repository.insertOnboardingDraft(
             UUID.randomUUID(),
             DbSupport.strOrDefault(payload.get(KEY_SOCIETY_NAME), "New Society"),
@@ -220,7 +239,7 @@ public class PlatformIntelligenceService {
             DbSupport.strOrDefault(payload.get(KEY_CITY), "Pune"),
             DbSupport.strOrDefault(payload.get(KEY_STATE), "Maharashtra"),
             DbSupport.str(payload.get("address")),
-            Math.clamp(DbSupport.intVal(payload.get("numberOfTowersWings"), 2), 1, 20),
+            plannedTowers,
             Math.max(1, DbSupport.intVal(payload.get("approximateUnitCount"), 100)),
             DbSupport.strOrDefault(payload.get(KEY_CONTACT_NAME), "President"),
             normalizedMobile,
@@ -229,6 +248,7 @@ public class PlatformIntelligenceService {
             DbSupport.strOrDefault(payload.get("launchMode"), PackageTemplate.FREE_LAUNCH.planCode()),
             DbSupport.strOrDefault(payload.get("defaultLanguage"), "en-IN"),
             DbSupport.strOrDefault(payload.get("enabledModuleTemplate"), PackageTemplate.FULL_ENTERPRISE.name()),
+            buildingNames,
             DbSupport.str(payload.get(ApiConstants.KEY_NOTES)),
             OnboardingDraftStatus.READY_TO_ACTIVATE
         );
@@ -267,11 +287,16 @@ public class PlatformIntelligenceService {
         UUID adminUserId = authRepository.resolveOrCreateUserAccount(adminMobile, adminName, adminEmail);
         repository.upsertSocietyAdminMembership(adminUserId, societyId, ApiConstants.ROLE_SOCIETY_ADMIN);
 
-        int towersCreated = repository.seedDefaultTowers(societyId, DbSupport.intVal(draft.get("number_of_towers_wings"), 2));
+        List<String> customBuildingNames = repository.parseStringList(draft.get("building_names_json"));
+        int towersCreated = repository.seedDefaultTowers(
+            societyId,
+            DbSupport.intVal(draft.get("number_of_towers_wings"), 2),
+            customBuildingNames
+        );
         int glAccountsSeeded = repository.seedDefaultChartAndChargeHeads(societyId);
 
         UUID actorUserId = TenantContext.requireActor().userId();
-        for (var entry : template.resolveFlagMap().entrySet()) {
+        for (var entry : featureFlagService.resolveFlagsForTier(template.catalogTier()).entrySet()) {
             featureFlagService.upsertFlag(
                 societyId,
                 entry.getKey(),
@@ -283,6 +308,12 @@ public class PlatformIntelligenceService {
         }
 
         repository.markDraftActivated(id, societyId);
+        repository.ensureSocietySubscription(
+            societyId,
+            template.planCode(),
+            DbSupport.intVal(draft.get("approximate_unit_count"), 100) + 50,
+            defaultMonthlyFeeForPlan(template)
+        );
         auditService.record(
             societyId,
             "SOCIETY_PROVISIONED",
@@ -395,7 +426,7 @@ public class PlatformIntelligenceService {
         if (packageTemplateRaw != null && !packageTemplateRaw.isBlank()) {
             PackageTemplate tpl = PackageTemplate.fromRaw(packageTemplateRaw);
             repository.updateSocietyDetails(sid, null, null, null, null, null, null, null, null, null, tpl.planCode());
-            for (var entry : tpl.resolveFlagMap().entrySet()) {
+            for (var entry : featureFlagService.resolveFlagsForTier(tpl.catalogTier()).entrySet()) {
                 featureFlagService.upsertFlag(
                     sid, entry.getKey(), entry.getValue(), "MODULE",
                     "Applied package template " + tpl.name(), actorId
@@ -411,6 +442,385 @@ public class PlatformIntelligenceService {
         boolean enabled = DbSupport.boolVal(payload.getOrDefault("newValue", payload.get(KEY_ENABLED)), false);
         String note = DbSupport.strOrDefault(payload.get(ApiConstants.KEY_REASON), DbSupport.str(payload.get("auditNote")));
         return featureFlagService.upsertFlag(sid, key, enabled, DbSupport.strOrDefault(payload.get(ApiConstants.KEY_CATEGORY), "MODULE"), note, actorId);
+    }
+
+    @Transactional
+    public Map<String, Object> getSocietySubscription(String societyId) {
+        TenantContext.requirePlatformAdmin();
+        UUID sid = repository.resolveSocietyId(societyId);
+        Map<String, Object> society = repository.findSocietyByIdOrThrow(sid);
+        Map<String, Object> subscription = ensureSubscriptionForSociety(sid, society);
+        return Map.of(
+            "subscription", subscription,
+            "events", repository.findSubscriptionEvents(sid),
+            "entitlements", featureFlagService.getSocietyEntitlements(sid)
+        );
+    }
+
+    @Transactional(isolation = Isolation.REPEATABLE_READ)
+    public Map<String, Object> updateSocietySubscription(String societyId, Map<String, Object> body) {
+        TenantContext.requirePlatformAdmin();
+        UUID sid = repository.resolveSocietyId(societyId);
+        Map<String, Object> payload = DbSupport.safeBody(body);
+        Map<String, Object> society = repository.findSocietyByIdOrThrow(sid);
+        Map<String, Object> current = ensureSubscriptionForSociety(sid, society);
+
+        String prevPlan = DbSupport.str(current.get("plan_code"));
+        String prevStatus = DbSupport.str(current.get("subscription_status"));
+        PackageTemplate nextTemplate = payload.containsKey("planCode")
+            ? PackageTemplate.fromRaw(DbSupport.str(payload.get("planCode")))
+            : PackageTemplate.fromRaw(prevPlan);
+
+        SubscriptionStatus nextStatus = payload.containsKey("subscriptionStatus")
+            ? SubscriptionStatus.fromRawOrDefault(DbSupport.str(payload.get("subscriptionStatus")), SubscriptionStatus.ACTIVE)
+            : SubscriptionStatus.fromRawOrDefault(prevStatus, SubscriptionStatus.ACTIVE);
+        BillingCycle nextCycle = BillingCycle.fromRawOrDefault(
+            DbSupport.str(payload.get("billingCycle")),
+            BillingCycle.fromRawOrDefault(DbSupport.str(current.get("billing_cycle")), BillingCycle.ANNUAL)
+        );
+        ServiceTier nextTier = ServiceTier.fromRawOrDefault(
+            DbSupport.str(payload.get("serviceTier")),
+            ServiceTier.fromRawOrDefault(DbSupport.str(current.get("service_tier")), ServiceTier.STANDARD)
+        );
+        BigDecimal nextFee = parseNonNegativeDecimal(
+            payload.get("monthlyFeeInr"),
+            parseNonNegativeDecimal(current.get("monthly_fee_inr"), defaultMonthlyFeeForPlan(nextTemplate))
+        );
+        int nextQuota = payload.containsKey("maxUnitsQuota")
+            ? Math.max(1, DbSupport.intVal(payload.get("maxUnitsQuota"), 100))
+            : DbSupport.intVal(current.get("max_units_quota"), 250);
+        boolean nextAutoRenew = payload.containsKey("autoRenew")
+            ? DbSupport.boolVal(payload.get("autoRenew"), true)
+            : DbSupport.boolVal(current.get("auto_renew"), true);
+
+        LocalDate existingEnd = DbSupport.parseLocalDateOrDefault(current.get("current_period_end"), LocalDate.now().plusYears(1));
+        LocalDate nextPeriodEnd = DbSupport.parseLocalDateOrDefault(payload.get("currentPeriodEnd"), existingEnd);
+        String nextNotes = payload.containsKey(ApiConstants.KEY_NOTES)
+            ? DbSupport.str(payload.get(ApiConstants.KEY_NOTES))
+            : DbSupport.str(current.get("notes"));
+
+        if (payload.containsKey("publiclyDiscoverable") || payload.containsKey("verified") || payload.containsKey("planCode")) {
+            Boolean discoverable = payload.containsKey("publiclyDiscoverable")
+                ? DbSupport.boolVal(payload.get("publiclyDiscoverable"), true)
+                : null;
+            repository.updateSocietyDetails(sid, null, null, null, null, null, null, null, null, discoverable, nextTemplate.planCode());
+        }
+
+        List<String> cancelledMods = repository.parseStringList(current.get("cancelled_modules_json"));
+        List<String> suspendedMods = repository.parseStringList(current.get("suspended_modules_json"));
+        Map<String, Object> updated = repository.updateSocietySubscription(
+            sid,
+            nextTemplate.planCode(),
+            nextStatus.name(),
+            nextCycle.name(),
+            nextTier.name(),
+            nextFee,
+            nextQuota,
+            nextAutoRenew,
+            nextPeriodEnd,
+            DbSupport.str(current.get("scheduled_cancel_mode")),
+            DbSupport.parseLocalDateOrDefault(current.get("scheduled_cancel_at"), null),
+            cancelledMods,
+            suspendedMods,
+            DbSupport.str(current.get("cancellation_reason")),
+            DbSupport.str(current.get("cancelled_by")),
+            null,
+            nextNotes
+        );
+
+        String reason = DbSupport.strOrDefault(payload.get(ApiConstants.KEY_REASON), "Updated subscription terms");
+        repository.insertSubscriptionEvent(
+            sid,
+            UUID.fromString(updated.get(ApiConstants.KEY_ID).toString()),
+            "PLAN_UPDATED",
+            prevStatus,
+            nextStatus.name(),
+            prevPlan,
+            nextTemplate.planCode(),
+            List.of(),
+            "IMMEDIATE",
+            reason,
+            TenantContext.requireActor().fullName()
+        );
+        return getSocietySubscription(sid.toString());
+    }
+
+    @Transactional(isolation = Isolation.REPEATABLE_READ)
+    public Map<String, Object> partialCancelSubscription(String societyId, Map<String, Object> body) {
+        TenantContext.requirePlatformAdmin();
+        UUID sid = repository.resolveSocietyId(societyId);
+        Map<String, Object> payload = DbSupport.safeBody(body);
+        String reason = requireNonBlank(payload.get(ApiConstants.KEY_REASON), "Cancellation reason is required");
+        String effectiveMode = "END_OF_PERIOD".equalsIgnoreCase(DbSupport.str(payload.get("effectiveMode")))
+            ? "END_OF_PERIOD"
+            : "IMMEDIATE";
+
+        List<String> requestedModules = extractModuleList(payload.get("moduleKeys"));
+        String targetPlanRaw = DbSupport.str(payload.get("targetPlanCode"));
+        if (requestedModules.isEmpty() && (targetPlanRaw == null || targetPlanRaw.isBlank())) {
+            throw SocietyOsException.badRequest(
+                "PARTIAL_CANCEL_SELECTION_REQUIRED",
+                "Select at least one service/module to cancel or specify a downgrade package"
+            );
+        }
+
+        Map<String, Object> society = repository.findSocietyByIdOrThrow(sid);
+        Map<String, Object> current = ensureSubscriptionForSociety(sid, society);
+        String prevStatus = DbSupport.str(current.get("subscription_status"));
+        String prevPlan = DbSupport.str(current.get("plan_code"));
+        UUID actorId = TenantContext.requireActor().userId();
+        String actorName = TenantContext.requireActor().fullName();
+
+        PackageTemplate nextTemplate = (targetPlanRaw != null && !targetPlanRaw.isBlank())
+            ? PackageTemplate.fromRaw(targetPlanRaw)
+            : PackageTemplate.fromRaw(prevPlan);
+
+        Set<String> mergedCancelled = new LinkedHashSet<>(repository.parseStringList(current.get("cancelled_modules_json")));
+        mergedCancelled.addAll(requestedModules);
+
+        if ("IMMEDIATE".equals(effectiveMode)) {
+            if (targetPlanRaw != null && !targetPlanRaw.isBlank()) {
+                repository.updateSocietyDetails(sid, null, null, null, null, null, null, null, null, null, nextTemplate.planCode());
+                for (var entry : nextTemplate.resolveFlagMap().entrySet()) {
+                    featureFlagService.upsertFlag(sid, entry.getKey(), entry.getValue(), "MODULE", "Partial cancel downgrade: " + reason, actorId);
+                    if (!Boolean.TRUE.equals(entry.getValue())) {
+                        mergedCancelled.add(entry.getKey());
+                    }
+                }
+            }
+            for (String key : requestedModules) {
+                featureFlagService.upsertFlag(sid, key, false, "MODULE", "Partially cancelled: " + reason, actorId);
+            }
+        }
+
+        LocalDate periodEnd = DbSupport.parseLocalDateOrDefault(current.get("current_period_end"), LocalDate.now().plusYears(1));
+        BigDecimal nextFee = payload.containsKey("adjustedMonthlyFeeInr")
+            ? parseNonNegativeDecimal(payload.get("adjustedMonthlyFeeInr"), defaultMonthlyFeeForPlan(nextTemplate))
+            : parseNonNegativeDecimal(current.get("monthly_fee_inr"), defaultMonthlyFeeForPlan(nextTemplate));
+
+        Map<String, Object> updated = repository.updateSocietySubscription(
+            sid,
+            "IMMEDIATE".equals(effectiveMode) ? nextTemplate.planCode() : prevPlan,
+            SubscriptionStatus.PARTIAL_CANCEL.name(),
+            DbSupport.strOrDefault(current.get("billing_cycle"), BillingCycle.ANNUAL.name()),
+            DbSupport.strOrDefault(current.get("service_tier"), ServiceTier.STANDARD.name()),
+            nextFee,
+            DbSupport.intVal(current.get("max_units_quota"), 250),
+            DbSupport.boolVal(current.get("auto_renew"), true),
+            periodEnd,
+            "END_OF_PERIOD".equals(effectiveMode) ? "PARTIAL" : DbSupport.str(current.get("scheduled_cancel_mode")),
+            "END_OF_PERIOD".equals(effectiveMode) ? periodEnd : null,
+            new ArrayList<>(mergedCancelled),
+            repository.parseStringList(current.get("suspended_modules_json")),
+            reason,
+            actorName,
+            Instant.now(),
+            DbSupport.str(current.get("notes"))
+        );
+
+        repository.insertSubscriptionEvent(
+            sid,
+            UUID.fromString(updated.get(ApiConstants.KEY_ID).toString()),
+            "PARTIAL_CANCEL",
+            prevStatus,
+            SubscriptionStatus.PARTIAL_CANCEL.name(),
+            prevPlan,
+            nextTemplate.planCode(),
+            requestedModules,
+            effectiveMode,
+            reason,
+            actorName
+        );
+        auditService.record(sid, "SUBSCRIPTION_PARTIAL_CANCEL", "SOCIETY_SUBSCRIPTION", sid.toString(),
+            "Partial cancellation (" + effectiveMode + "): " + reason, Map.of("modules", requestedModules));
+        return getSocietySubscription(sid.toString());
+    }
+
+    @Transactional(isolation = Isolation.REPEATABLE_READ)
+    public Map<String, Object> cancelSubscription(String societyId, Map<String, Object> body) {
+        TenantContext.requirePlatformAdmin();
+        UUID sid = repository.resolveSocietyId(societyId);
+        Map<String, Object> payload = DbSupport.safeBody(body);
+        String reason = requireNonBlank(payload.get(ApiConstants.KEY_REASON), "Cancellation reason is required");
+        String effectiveMode = "END_OF_PERIOD".equalsIgnoreCase(DbSupport.str(payload.get("effectiveMode")))
+            ? "END_OF_PERIOD"
+            : "IMMEDIATE";
+        boolean suspendPortals = DbSupport.boolVal(payload.get("suspendSocietyPortal"), false);
+
+        Map<String, Object> society = repository.findSocietyByIdOrThrow(sid);
+        Map<String, Object> current = ensureSubscriptionForSociety(sid, society);
+        String prevStatus = DbSupport.str(current.get("subscription_status"));
+        String prevPlan = DbSupport.str(current.get("plan_code"));
+        String actorName = TenantContext.requireActor().fullName();
+        UUID actorId = TenantContext.requireActor().userId();
+
+        SubscriptionStatus nextStatus = "END_OF_PERIOD".equals(effectiveMode)
+            ? SubscriptionStatus.CANCEL_SCHEDULED
+            : SubscriptionStatus.CANCELLED;
+
+        List<String> affectedKeys = new ArrayList<>();
+        if ("IMMEDIATE".equals(effectiveMode)) {
+            for (FeatureCatalog item : FeatureCatalog.values()) {
+                featureFlagService.upsertFlag(sid, item.flagKey(), false, item.category().name(), "Full subscription cancelled: " + reason, actorId);
+                affectedKeys.add(item.flagKey());
+            }
+            if (suspendPortals) {
+                repository.updateSocietyStatus(sid, "SUSPENDED");
+            }
+        }
+
+        LocalDate periodEnd = DbSupport.parseLocalDateOrDefault(current.get("current_period_end"), LocalDate.now().plusYears(1));
+        Map<String, Object> updated = repository.updateSocietySubscription(
+            sid,
+            prevPlan,
+            nextStatus.name(),
+            DbSupport.strOrDefault(current.get("billing_cycle"), BillingCycle.ANNUAL.name()),
+            DbSupport.strOrDefault(current.get("service_tier"), ServiceTier.STANDARD.name()),
+            "IMMEDIATE".equals(effectiveMode) ? BigDecimal.ZERO : parseNonNegativeDecimal(current.get("monthly_fee_inr"), BigDecimal.ZERO),
+            DbSupport.intVal(current.get("max_units_quota"), 250),
+            false,
+            periodEnd,
+            "END_OF_PERIOD".equals(effectiveMode) ? "FULL" : null,
+            "END_OF_PERIOD".equals(effectiveMode) ? periodEnd : null,
+            affectedKeys.isEmpty() ? repository.parseStringList(current.get("cancelled_modules_json")) : affectedKeys,
+            repository.parseStringList(current.get("suspended_modules_json")),
+            reason,
+            actorName,
+            Instant.now(),
+            DbSupport.str(current.get("notes"))
+        );
+
+        repository.insertSubscriptionEvent(
+            sid,
+            UUID.fromString(updated.get(ApiConstants.KEY_ID).toString()),
+            "END_OF_PERIOD".equals(effectiveMode) ? "CANCEL_SCHEDULED" : "FULL_CANCEL",
+            prevStatus,
+            nextStatus.name(),
+            prevPlan,
+            prevPlan,
+            affectedKeys,
+            effectiveMode,
+            reason,
+            actorName
+        );
+        auditService.record(sid, "SUBSCRIPTION_CANCELLED", "SOCIETY_SUBSCRIPTION", sid.toString(),
+            "Subscription cancellation (" + effectiveMode + "): " + reason, Map.of("suspendPortals", suspendPortals));
+        return getSocietySubscription(sid.toString());
+    }
+
+    @Transactional(isolation = Isolation.REPEATABLE_READ)
+    public Map<String, Object> reactivateSubscription(String societyId, Map<String, Object> body) {
+        TenantContext.requirePlatformAdmin();
+        UUID sid = repository.resolveSocietyId(societyId);
+        Map<String, Object> payload = DbSupport.safeBody(body);
+        Map<String, Object> society = repository.findSocietyByIdOrThrow(sid);
+        Map<String, Object> current = ensureSubscriptionForSociety(sid, society);
+
+        String prevStatus = DbSupport.str(current.get("subscription_status"));
+        String prevPlan = DbSupport.str(current.get("plan_code"));
+        PackageTemplate nextTemplate = payload.containsKey("planCode")
+            ? PackageTemplate.fromRaw(DbSupport.str(payload.get("planCode")))
+            : PackageTemplate.fromRaw(prevPlan);
+        boolean restoreModules = DbSupport.boolVal(payload.get("restorePackageModules"), true);
+        String reason = DbSupport.strOrDefault(payload.get(ApiConstants.KEY_REASON), "Subscription & services reactivated by Product Owner");
+        String actorName = TenantContext.requireActor().fullName();
+        UUID actorId = TenantContext.requireActor().userId();
+
+        repository.updateSocietyStatus(sid, ApiConstants.STATUS_ACTIVE);
+        repository.updateSocietyDetails(sid, null, null, null, null, null, null, null, null, null, nextTemplate.planCode());
+        if (restoreModules) {
+            for (var entry : nextTemplate.resolveFlagMap().entrySet()) {
+                featureFlagService.upsertFlag(sid, entry.getKey(), entry.getValue(), "MODULE", "Restored on subscription reactivation", actorId);
+            }
+        }
+
+        LocalDate currentEnd = DbSupport.parseLocalDateOrDefault(current.get("current_period_end"), LocalDate.now().plusYears(1));
+        LocalDate nextEnd = currentEnd.isBefore(LocalDate.now()) ? LocalDate.now().plusYears(1) : currentEnd;
+
+        Map<String, Object> updated = repository.updateSocietySubscription(
+            sid,
+            nextTemplate.planCode(),
+            SubscriptionStatus.ACTIVE.name(),
+            DbSupport.strOrDefault(current.get("billing_cycle"), BillingCycle.ANNUAL.name()),
+            DbSupport.strOrDefault(current.get("service_tier"), ServiceTier.STANDARD.name()),
+            parseNonNegativeDecimal(payload.get("monthlyFeeInr"), defaultMonthlyFeeForPlan(nextTemplate)),
+            DbSupport.intVal(current.get("max_units_quota"), 250),
+            true,
+            nextEnd,
+            null,
+            null,
+            List.of(),
+            List.of(),
+            null,
+            null,
+            null,
+            DbSupport.str(current.get("notes"))
+        );
+
+        repository.insertSubscriptionEvent(
+            sid,
+            UUID.fromString(updated.get(ApiConstants.KEY_ID).toString()),
+            "REACTIVATED",
+            prevStatus,
+            SubscriptionStatus.ACTIVE.name(),
+            prevPlan,
+            nextTemplate.planCode(),
+            List.of(),
+            "IMMEDIATE",
+            reason,
+            actorName
+        );
+        auditService.record(sid, "SUBSCRIPTION_REACTIVATED", "SOCIETY_SUBSCRIPTION", sid.toString(),
+            "Reactivated subscription on " + nextTemplate.planCode(), Map.of());
+        return getSocietySubscription(sid.toString());
+    }
+
+    private Map<String, Object> ensureSubscriptionForSociety(UUID sid, Map<String, Object> society) {
+        Map<String, Object> existing = repository.findSocietySubscriptionOrNull(sid);
+        if (existing != null) {
+            return repository.enrichSubscriptionRow(existing);
+        }
+        PackageTemplate tpl = PackageTemplate.fromRaw(DbSupport.str(society.get("plan_code")));
+        int units = DbSupport.intVal(society.get("total_units"), 100);
+        Map<String, Object> created = repository.ensureSocietySubscription(
+            sid, tpl.planCode(), units + 50, defaultMonthlyFeeForPlan(tpl)
+        );
+        return repository.enrichSubscriptionRow(created);
+    }
+
+    private static BigDecimal defaultMonthlyFeeForPlan(PackageTemplate template) {
+        return switch (template) {
+            case FREE_LAUNCH -> BigDecimal.ZERO;
+            case STARTER -> BigDecimal.valueOf(999);
+            case GROWTH -> BigDecimal.valueOf(2499);
+            case PRO -> BigDecimal.valueOf(4999);
+            case FULL_ENTERPRISE -> BigDecimal.valueOf(9999);
+        };
+    }
+
+    private static BigDecimal parseNonNegativeDecimal(Object raw, BigDecimal fallback) {
+        if (raw == null || raw.toString().isBlank()) {
+            return fallback;
+        }
+        try {
+            BigDecimal val = new BigDecimal(raw.toString().trim());
+            return val.compareTo(BigDecimal.ZERO) < 0 ? BigDecimal.ZERO : val;
+        } catch (NumberFormatException _) {
+            return fallback;
+        }
+    }
+
+    private static List<String> extractModuleList(Object raw) {
+        if (!(raw instanceof List<?> list)) {
+            return List.of();
+        }
+        List<String> out = new ArrayList<>();
+        for (Object item : list) {
+            if (item != null && !item.toString().isBlank()) {
+                out.add(item.toString().trim());
+            }
+        }
+        return out;
     }
 
     private static String requireNonBlank(Object raw, String message) {
@@ -454,6 +864,37 @@ public class PlatformIntelligenceService {
     }
 
     @Transactional(readOnly = true)
+    public List<Map<String, Object>> listFeatureCatalog() {
+        TenantContext.requirePlatformAdmin();
+        return featureFlagService.listCatalogFeatures();
+    }
+
+    @Transactional(isolation = Isolation.REPEATABLE_READ)
+    public Map<String, Object> saveFeatureCatalogItem(String existingFlagKey, Map<String, Object> body) {
+        TenantContext.requirePlatformAdmin();
+        Map<String, Object> payload = DbSupport.safeBody(body);
+        String key = existingFlagKey != null && !existingFlagKey.isBlank()
+            ? existingFlagKey
+            : DbSupport.str(payload.get("flagKey"));
+        String title = DbSupport.strOrDefault(payload.get("title"), "");
+        String description = DbSupport.strOrDefault(payload.get("description"), "");
+        String category = DbSupport.strOrDefault(payload.get(ApiConstants.KEY_CATEGORY), "MODULE");
+        String minimumTier = DbSupport.strOrDefault(payload.get("minimumTier"), "STARTER");
+        boolean syncExisting = DbSupport.boolVal(payload.get("syncExistingSocieties"), false);
+        List<String> aliases = extractModuleList(payload.get("clientAliases"));
+        return featureFlagService.upsertCatalogFeature(
+            key,
+            title,
+            description,
+            category,
+            minimumTier,
+            aliases,
+            syncExisting,
+            TenantContext.requireActor().userId()
+        );
+    }
+
+    @Transactional(readOnly = true)
     public List<Map<String, Object>> listSupportTickets() {
         ActorPrincipal actor = TenantContext.requireActor();
         if (actor.platformAdmin()) {
@@ -462,9 +903,27 @@ public class PlatformIntelligenceService {
         return repository.findSocietySupportTickets(TenantContext.requireSocietyId());
     }
 
+    @Transactional(readOnly = true)
+    public Map<String, Object> getSupportTicket(String ticketId) {
+        ActorPrincipal actor = TenantContext.requireActor();
+        UUID id = DbSupport.requireUuid(ticketId, "ticketId");
+        Map<String, Object> ticket = repository.findSupportTicketOrThrow(id, false);
+        assertTicketAccess(actor, ticket);
+        return ticket;
+    }
+
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Map<String, Object> createSupportTicket(Map<String, Object> body) {
         ActorPrincipal actor = TenantContext.requireActor();
+        if (!actor.platformAdmin()) {
+            TenantContext.requireAnyRole(
+                ApiConstants.ROLE_SOCIETY_ADMIN,
+                ApiConstants.ROLE_SECRETARY,
+                ApiConstants.ROLE_CHAIRPERSON,
+                ApiConstants.ROLE_TREASURER,
+                ApiConstants.ROLE_FACILITY_MANAGER
+            );
+        }
         Map<String, Object> payload = DbSupport.safeBody(body);
         UUID sid = payload.get(ApiConstants.KEY_SOCIETY_ID) != null
             ? repository.resolveSocietyId(DbSupport.str(payload.get(ApiConstants.KEY_SOCIETY_ID)))
@@ -475,17 +934,141 @@ public class PlatformIntelligenceService {
         String sname = actor.societyName() != null
             ? actor.societyName()
             : DbSupport.strOrDefault(payload.get("societyName"), "Platform Society");
+        String subject = DbSupport.strOrDefault(payload.get("subject"), "Support Assistance Request").trim();
+        String issueType = DbSupport.strOrDefault(payload.get("issueType"), "ESCALATION").toUpperCase(Locale.ROOT);
+        String description = DbSupport.strOrDefault(payload.get("description"), subject);
+        String stepsToReproduce = DbSupport.str(payload.get("stepsToReproduce"));
+        String moduleArea = DbSupport.strOrDefault(payload.get("moduleArea"), "GENERAL").toUpperCase(Locale.ROOT);
+        String environmentInfo = DbSupport.str(payload.get("environmentInfo"));
+        List<Map<String, Object>> evidences = sanitizeEvidences(payload.get("evidences"), actor.fullName());
+        List<Map<String, Object>> initialComments = new ArrayList<>();
+        initialComments.add(Map.of(
+            "id", UUID.randomUUID().toString(),
+            "authorName", actor.fullName(),
+            "authorRole", actor.activeRole() != null ? actor.activeRole() : "SOCIETY_ADMIN",
+            "message", "Ticket raised: " + subject,
+            "createdAt", Instant.now().toString()
+        ));
         return repository.insertSupportTicket(
             UUID.randomUUID(),
-            "SUP-" + (System.currentTimeMillis() % 100000),
+            "SUP-" + (10000 + (Math.abs((int) (System.currentTimeMillis() % 89999)))),
             sid,
             sname,
             actor.userId(),
             actor.fullName(),
-            DbSupport.strOrDefault(payload.get("subject"), "Support Assistance Request"),
-            DbSupport.strOrDefault(payload.get(ApiConstants.KEY_CATEGORY), "TECHNICAL"),
-            DbSupport.strOrDefault(payload.get("priority"), "HIGH")
+            subject,
+            issueType,
+            description,
+            stepsToReproduce,
+            moduleArea,
+            environmentInfo,
+            DbSupport.strOrDefault(payload.get(ApiConstants.KEY_CATEGORY), issueType),
+            DbSupport.strOrDefault(payload.get("priority"), "HIGH").toUpperCase(Locale.ROOT),
+            evidences,
+            initialComments
         );
+    }
+
+    @Transactional(isolation = Isolation.REPEATABLE_READ)
+    public Map<String, Object> addSupportTicketComment(String ticketId, Map<String, Object> body) {
+        ActorPrincipal actor = TenantContext.requireActor();
+        UUID id = DbSupport.requireUuid(ticketId, "ticketId");
+        Map<String, Object> ticket = repository.findSupportTicketOrThrow(id, true);
+        assertTicketAccess(actor, ticket);
+        Map<String, Object> payload = DbSupport.safeBody(body);
+        String message = requireNonBlank(payload.get("message"), "Comment message is required");
+        List<Map<String, Object>> comments = new ArrayList<>(repository.parseMapList(ticket.get("comments_json")));
+        comments.add(Map.of(
+            "id", UUID.randomUUID().toString(),
+            "authorName", actor.fullName(),
+            "authorRole", actor.platformAdmin() ? ApiConstants.ROLE_SUPER_ADMIN : (actor.activeRole() != null ? actor.activeRole() : "SOCIETY_ADMIN"),
+            "message", message,
+            "createdAt", Instant.now().toString()
+        ));
+        return repository.updateTicketComments(id, comments);
+    }
+
+    @Transactional(isolation = Isolation.REPEATABLE_READ)
+    public Map<String, Object> addSupportTicketEvidences(String ticketId, Map<String, Object> body) {
+        ActorPrincipal actor = TenantContext.requireActor();
+        UUID id = DbSupport.requireUuid(ticketId, "ticketId");
+        Map<String, Object> ticket = repository.findSupportTicketOrThrow(id, true);
+        assertTicketAccess(actor, ticket);
+        Map<String, Object> payload = DbSupport.safeBody(body);
+        List<Map<String, Object>> incoming = sanitizeEvidences(payload.get("evidences"), actor.fullName());
+        if (incoming.isEmpty()) {
+            throw SocietyOsException.badRequest("EVIDENCE_REQUIRED", "Provide at least one evidence attachment");
+        }
+        List<Map<String, Object>> existing = new ArrayList<>(repository.parseMapList(ticket.get("evidences_json")));
+        if (existing.size() + incoming.size() > 8) {
+            throw SocietyOsException.badRequest("TOO_MANY_EVIDENCES", "Maximum 8 evidence items per ticket");
+        }
+        existing.addAll(incoming);
+        return repository.updateTicketEvidences(id, existing);
+    }
+
+    private static void assertTicketAccess(ActorPrincipal actor, Map<String, Object> ticket) {
+        if (actor.platformAdmin()) {
+            return;
+        }
+        UUID ticketSocietyId = DbSupport.tryParseUuid(DbSupport.str(ticket.get("society_id")));
+        if (ticketSocietyId == null || actor.societyId() == null || !ticketSocietyId.equals(actor.societyId())) {
+            throw SocietyOsException.forbidden("You can only access tickets raised by your society");
+        }
+    }
+
+    private static List<String> extractBuildingNames(Map<String, Object> payload) {
+        List<String> out = new ArrayList<>();
+        Object rawList = payload.get("buildingNames");
+        if (rawList instanceof List<?> items) {
+            for (Object item : items) {
+                if (item != null && !item.toString().trim().isEmpty()) {
+                    out.add(item.toString().trim());
+                }
+            }
+        }
+        String rawText = DbSupport.str(payload.get("buildingNamesText"));
+        if (rawText != null && !rawText.isBlank()) {
+            for (String token : rawText.split("[,\\n]+")) {
+                String clean = token.trim();
+                if (!clean.isEmpty() && !out.contains(clean)) {
+                    out.add(clean);
+                }
+            }
+        }
+        return out;
+    }
+
+    private static List<Map<String, Object>> sanitizeEvidences(Object raw, String actorName) {
+        if (!(raw instanceof List<?> items)) {
+            return List.of();
+        }
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Object item : items) {
+            if (out.size() >= 6) {
+                break;
+            }
+            if (!(item instanceof Map<?, ?> m)) {
+                continue;
+            }
+            String fileName = DbSupport.strOrDefault(m.get("fileName"), "evidence-" + (out.size() + 1));
+            String mimeType = DbSupport.strOrDefault(m.get("mimeType"), "application/octet-stream");
+            String dataUri = DbSupport.str(m.get("dataUri"));
+            if (dataUri != null && dataUri.length() > 1_600_000) {
+                throw SocietyOsException.badRequest("EVIDENCE_TOO_LARGE", "Evidence attachment " + fileName + " exceeds 1.2 MB limit");
+            }
+            Map<String, Object> clean = new LinkedHashMap<>();
+            clean.put("id", UUID.randomUUID().toString());
+            clean.put("fileName", fileName);
+            clean.put("mimeType", mimeType);
+            clean.put("sizeBytes", DbSupport.intVal(m.get("sizeBytes"), 0));
+            clean.put("caption", DbSupport.str(m.get("caption")));
+            clean.put("dataUri", dataUri);
+            clean.put("uploadedBy", actorName);
+            clean.put("uploadedAt", Instant.now().toString());
+            out.add(clean);
+        }
+        return out;
     }
 
     @Transactional(isolation = Isolation.REPEATABLE_READ)

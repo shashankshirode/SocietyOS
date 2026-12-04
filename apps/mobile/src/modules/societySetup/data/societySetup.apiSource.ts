@@ -12,8 +12,17 @@ export class SocietysetupApiSource {
   async getSocietyHierarchy(_params?: JsonValue) {
     return apiClient.get<JsonValue>('/society-setup/hierarchy');
   }
-  async addTower(params?: JsonValue) {
+  async addHierarchyNode(params?: JsonValue) {
     return apiClient.post<JsonValue>('/society-setup/hierarchy', { nodeType: 'TOWER', ...toBody(params) });
+  }
+  async addTower(params?: JsonValue) {
+    return this.addHierarchyNode(params);
+  }
+  async renameHierarchyNode(nodeId: string, params?: JsonValue) {
+    return apiClient.put<JsonValue>(`/society-setup/hierarchy/${nodeId}`, toBody(params));
+  }
+  async deleteHierarchyNode(nodeId: string) {
+    return apiClient.delete<JsonValue>(`/society-setup/hierarchy/${nodeId}`);
   }
   async listUnits(_params?: JsonValue) {
     return apiClient.get<JsonValue>('/society-setup/units');
